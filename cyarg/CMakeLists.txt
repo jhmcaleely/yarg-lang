@@ -34,6 +34,7 @@ include(cyarg_pico_sdk_setup.cmake)
 project(cyarg VERSION 0.1.0 LANGUAGES C CXX ASM)
 elseif (CYARG_SDK STREQUAL "GENERIC_POSIX_C")
 project(cyarg VERSION 0.1.0 LANGUAGES C CXX)
+add_executable(yargfmt)
 add_executable(testss)
 endif()
 
@@ -56,20 +57,49 @@ if (CYARG_FEATURE_HEAP STREQUAL "CSTDLIB")
 target_compile_definitions(cyarg PRIVATE CYARG_CSTDLIB_HEAP)
 endif()
 
+set(CYARG_COMMON_SOURCES
+        value.c
+        value.h
+        yargtype.c
+        yargtype.h
+        yargstructtype.h
+        orderedtreetypes.h
+        heap.c
+        heap.h
+        memory.c
+        memory.h
+        object.c
+        object.h
+        object_dyn_array.c
+        object_dyn_array.h
+        object_gc.c
+        object_gc.h
+        object_gc_impl.c
+        object_gc_impl.h
+        vm_mutex.c
+        vm_mutex.h
+        debug.c
+        debug.h
+        keyvaluestore.c
+        keyvaluestore.h
+        stringstore.c
+        stringstore.h
+        big-int/big-int.c
+        big-int/big-int.h
+        packed_containers.c
+        packed_containers.h
+        yargobject.c
+        yargobject.h
+        chunk.c
+        chunk.h
+        value_cell.c
+        value_cell.h
+        common.h
+        print.h
+    )
+
 target_sources(cyarg PRIVATE
     main.c
-    common.h
-    print.h
-    chunk.h
-    chunk.c
-    memory.h
-    memory.c
-    debug.h
-    debug.c
-    value.h
-    value.c
-    value_cell.h
-    value_cell.c
     routine.h
     routine.c
     vm.h
@@ -82,16 +112,6 @@ target_sources(cyarg PRIVATE
     compiler.c
     scanner.h
     scanner.c
-    object.h
-    object.c
-    object_gc.h
-    object_gc.c
-    object_gc_impl.h
-    object_gc_impl.c
-    object_dyn_array.h
-    object_dyn_array.c
-    heap.h
-    heap.c
     vmobject.h
     vmobject.c
     table.h
@@ -102,32 +122,17 @@ target_sources(cyarg PRIVATE
     builtin.c
     channel.h
     channel.c
-    yargtype.h
-    yargstructtype.h
-    orderedtreetypes.h
-    yargtype.c
-    yargobject.h
-    yargobject.c
-    packed_containers.h
-    packed_containers.c
-    vm_mutex.h
-    vm_mutex.c
     sync_group.h
     sync_group.c
     xip_library.c
     xip_library.h
     fs/fs.h
-    big-int/big-int.h
-    big-int/big-int.c
     pack_load.c
     pack_format.h
     pack.h
     ../external/o1heap/o1heap/o1heap.c
     ../external/o1heap/o1heap/o1heap.h
-    stringstore.h
-    stringstore.c
-    keyvaluestore.h
-    keyvaluestore.c
+    ${CYARG_COMMON_SOURCES}
     )
 
 if (CYARG_HOSTING STREQUAL "HOSTED")
