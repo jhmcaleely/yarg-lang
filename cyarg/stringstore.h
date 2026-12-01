@@ -10,6 +10,8 @@
 typedef struct StringStore StringStore;
 typedef struct ObjString ObjString;
 
+extern StringStore stringStore;
+
 void stringStoreInit(StringStore *);
 ObjString *stringStoreStore(StringStore *, ObjString *); // return will be the stored string or an identical one
 ObjString *stringStoreGet(StringStore *, char const *, int);

@@ -29,7 +29,6 @@ typedef struct {
     vm_mutex env;
     
     KeyValueStore globals;
-    StringStore stringStore;
     ObjString* initString;
     ObjString* libraryPath;
 

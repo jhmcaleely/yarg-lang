@@ -15,6 +15,8 @@
 #include <assert.h>
 #include <string.h>
 
+StringStore stringStore;
+
 
 void stringStoreInit(StringStore *ss) {
     ss->root = 0;

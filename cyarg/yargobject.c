@@ -11,7 +11,6 @@
 #include "packed_containers.h"
 #include "keyvaluestore.h"
 #include "stringstore.h"
-#include "vm.h"
 
 ObjFunction* newFunction() {
     ObjFunction* function = ALLOCATE_OBJ(ObjFunction, OBJ_FUNCTION);
@@ -104,12 +103,12 @@ static ObjString* allocateString(char* chars, int length) {
     ObjString *string = ALLOCATE_OBJ(ObjString, OBJ_STRING);
     string->length = length;
     string->chars = chars;
-    string = stringStoreStore(&vm.stringStore, string);
+    string = stringStoreStore(&stringStore, string);
     return string;
 }
 
 ObjString* takeString(char* chars, int length) {
-    ObjString *s = stringStoreGet(&vm.stringStore, chars, length);
+    ObjString *s = stringStoreGet(&stringStore, chars, length);
     if (s == NULL) {
         s = allocateString(chars, length);
     } else {
@@ -121,7 +120,7 @@ ObjString* takeString(char* chars, int length) {
 
 #if defined CYARG_ORDERED_STRING_TREE
 ObjString* copyString(const char* chars, int length) {
-    ObjString *s = stringStoreGet(&vm.stringStore, chars, length);
+    ObjString *s = stringStoreGet(&stringStore, chars, length);
     if (s == NULL) {
         char *heapChars = ALLOCATE(char, length + 1);
         memcpy(heapChars, chars, length);

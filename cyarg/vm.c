@@ -143,6 +143,7 @@ static void defineGlobal(ObjRoutine* context, const char* name, Value value) {
 void initVMMemory(void) {
 
     memset(&vm, 0, sizeof(VM));
+    memset(&stringStore, 0, sizeof(StringStore));
 
     vm_mutex_init(&vm.mem);
     vm_heap_init(&vm.mem);
@@ -166,7 +167,7 @@ void initVMRuntime(void) {
 
     // must be done before initRoutine()
     keyValueStoreInit(&vm.globals);
-    stringStoreInit(&vm.stringStore);
+    stringStoreInit(&stringStore);
 
     // We have two Obj here not on the heap. hack up their init.
     vm.core0.obj.type = OBJ_ROUTINE;
@@ -208,9 +209,9 @@ void initVMRuntime(void) {
 void freeVM(void) {
     keyValueStoreFree(&vm.globals);
 #if defined CYARG_ORDERED_STRING_TREE
-    stringStoreInit(&vm.stringStore); // nothing allocated in the string store
+    stringStoreInit(&stringStore); // nothing allocated in the string store
 #else
-    freeTable(&vm.stringStore);
+    freeTable(&stringStore);
 #endif
     freeRoutine(&vm.core0);
     freeFunction(&vm.bootFunction);
@@ -224,7 +225,7 @@ void freeVM(void) {
 }
 
 void vmRemoveUnmarkedRoots() {
-    stringStoreDeleteUnmarked(&vm.stringStore);
+    stringStoreDeleteUnmarked(&stringStore);
 }
 
 void markVMRoots(void) {
