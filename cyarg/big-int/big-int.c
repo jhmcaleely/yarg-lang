@@ -758,7 +758,7 @@ char const *int_to_s(Int const *i, char *s, int n)
     int_set_t(i, (Int *) &v);
     v.neg_ = false;
 
-    static IntConcrete4 r;
+    IntConcrete4 r;
     int_init_concrete4(&r);
 
     while (!int_is_zero((Int *) &v))
