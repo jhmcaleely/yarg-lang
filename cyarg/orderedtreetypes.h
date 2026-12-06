@@ -1,10 +1,3 @@
-//
-//  orderedtreetypes.h
-//  gh.yarg-lang
-//
-//  Created by dlm on 17/11/2026.
-//
-
 #ifndef cyarg_orderedtreetypes_h
 #define cyarg_orderedtreetypes_h
 

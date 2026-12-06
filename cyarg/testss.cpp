@@ -1,10 +1,3 @@
-//
-//  testss.cpp
-//  gh.yarg-lang
-//
-//  Created by dlm on 13/11/2026.
-//
-
 extern "C" {
 #include "stringstore.h"
 #include "yargobject.h"
