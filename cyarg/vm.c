@@ -217,6 +217,9 @@ void freeVM(void) {
     freeFunction(&vm.bootFunction);
     vm.core1 = NULL;
     vm.initString = NULL;
+    vm.thisString = NULL;
+    vm.superString = NULL;
+    vm.emptyString = NULL;
     vm.libraryPath = NULL;
 #ifdef CYARG_FEATURE_TEST_SYSTEM
     ts_end_session();
@@ -243,6 +246,9 @@ void markVMRoots(void) {
     markObject((Obj*)vm.libraryPath);
     keyValueStoreMark(&vm.globals);
     markObject((Obj*)vm.initString);
+    markObject((Obj*)vm.thisString);
+    markObject((Obj*)vm.superString);
+    markObject((Obj*)vm.emptyString);
 }
 
 bool callfn(ObjRoutine* routine, ObjClosure* closure, int argCount) {
