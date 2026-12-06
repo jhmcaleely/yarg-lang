@@ -154,7 +154,7 @@ static Value resultPair(Value error, Value result) {
     return resultValue;
 }
 
-bool resumeRoutine(ObjRoutine* context, ObjRoutine* target, size_t argCount, Value argument, Value* result) {
+bool resumeRoutine(ObjRoutine* routine, ObjRoutine* target, size_t argCount, Value argument, Value* result) {
     if (target->state == EXEC_UNBOUND) {
         push(target, FUNCTION_VAL(target->entryFunction));
     }
@@ -181,9 +181,9 @@ bool resumeRoutine(ObjRoutine* context, ObjRoutine* target, size_t argCount, Val
     }
 }
 
-void yieldFromRoutine(ObjRoutine* context) {
-    context->result = peek(context, 0);
-    context->state = EXEC_SUSPENDED;
+void yieldFromRoutine(ObjRoutine* routine) {
+    routine->result = peek(routine, 0);
+    routine->state = EXEC_SUSPENDED;
 }
 
 static void closeUpvalues(ObjRoutine* routine, size_t last) {
@@ -215,7 +215,7 @@ int op_return(ObjRoutine* routine, CallFrame* frame) {
 }
 
 
-bool startRoutine(ObjRoutine* context, ObjRoutine* target, size_t argCount, Value argument) {
+bool startRoutine(ObjRoutine* routine, ObjRoutine* target, size_t argCount, Value argument) {
 
     if (target->state != EXEC_UNBOUND) {
         return false;
