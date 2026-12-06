@@ -10,6 +10,7 @@
 #include "keyvaluestore.h"
 #include "value.h"
 #include "vm-result.h"
+#include "objroutine.h"
 
 #include "routine.h"
 #include "vm_mutex.h"

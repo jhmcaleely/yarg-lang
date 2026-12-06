@@ -11,6 +11,7 @@
 #include "memory.h"
 #include "object_gc_impl.h"
 #include "object_dyn_array.h"
+#include "objroutine.h"
 #include "vm.h"
 #include "debug.h"
 #include "yargobject.h"

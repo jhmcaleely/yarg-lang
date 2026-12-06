@@ -14,7 +14,7 @@
 #include "packed_containers.h"
 #include "yargtype.h"
 #include "yargstructtype.h"
-#include "routine.h"
+#include "objroutine.h"
 
 // Our GC implementation needs to reach into the details of every object.
 // This file implements those details for objects that declare their structure
