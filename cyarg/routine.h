@@ -1,70 +1,17 @@
 #ifndef cyarg_routine_h
 #define cyarg_routine_h
 
-#include "value.h"
-#include "object.h"
-#include "object_dyn_array.h"
-#include "value_cell.h"
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
 
-#define FRAMES_MAX 20
-#define SLICE_MAX 64
+#include "value.h"
 
 typedef struct ObjClosure ObjClosure;
 typedef struct ObjUpvalue ObjUpvalue;
-
-typedef struct {
-    ObjClosure* closure;
-    uint8_t* ip;
-    size_t stackEntryIndex;
-} CallFrame;
-
-typedef enum {
-    EXEC_UNBOUND,
-    EXEC_RUNNING,
-    EXEC_SUSPENDED,
-    EXEC_CLOSED,
-    EXEC_ERROR
-} ExecState;
-
-typedef bool (*AddSliceFn)(ObjRoutine* routine);
-
-typedef struct StackSlice {
-    ValueCell elements[SLICE_MAX];
-} StackSlice;
-
-typedef struct ObjStackSlice{
-    Obj obj;
-    StackSlice slice;
-} ObjStackSlice;
-
-typedef struct ObjRoutine {
-    Obj obj;
-
-    CallFrame frames[FRAMES_MAX];
-    int frameCount;
-
-    StackSlice** stackSlices;
-    size_t stackSliceCapacity;
-    size_t sliceCount;
-    
-    size_t stackTopIndex;
-
-    StackSlice stk;
-    DynamicObjArray additionalSlicesArray;
-    AddSliceFn addSlice;
-
-    DynamicObjArray runtimeErrors;
-
-    ObjClosure* entryFunction;
-    Value entryArg;
-    Value result;
-    Value error;
-
-    ObjUpvalue* openUpvalues;
-
-    volatile ExecState state;
-    bool traceExecution;
-} ObjRoutine;
+typedef struct ObjRoutine ObjRoutine;
+typedef struct CallFrame CallFrame;
+typedef struct ValueCell ValueCell;
 
 void initRoutine(ObjRoutine* routine);
 ObjRoutine* newRoutine();
