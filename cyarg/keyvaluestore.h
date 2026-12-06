@@ -1,9 +1,3 @@
-//
-//  keyvaluestore.h
-//  gh.yarg-lang
-//
-//  Created by dlm on 03/11/2026.
-//
 #ifndef cyarg_keyvaluestore_h
 #define cyarg_keyvaluestore_h
 

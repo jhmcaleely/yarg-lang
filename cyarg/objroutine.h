@@ -1,10 +1,3 @@
-//
-//  objroutine.h
-//  gh.yarg-lang
-//
-//  Created by dlm on 20/11/2026.
-//
-
 #ifndef cyarg_objroutine_h
 #define cyarg_objroutine_h
 

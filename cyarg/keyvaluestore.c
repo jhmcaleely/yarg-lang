@@ -1,10 +1,3 @@
-//
-//  keyvaluestore.c
-//  gh.yarg-lang
-//
-//  Created by dlm on 03/11/2026.
-//
-
 #if defined CYARG_ORDERED_STRING_TREE
 
 #include "keyvaluestore.h"

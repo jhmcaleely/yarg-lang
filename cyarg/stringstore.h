@@ -1,9 +1,3 @@
-//
-//  stringstore.h
-//  gh.yarg-lang
-//
-//  Created by dlm on 03/11/2026.
-//
 #ifndef cyarg_stringstore_h
 #define cyarg_stringstore_h
 
