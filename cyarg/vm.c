@@ -698,7 +698,7 @@ Value op_len(ObjRoutine* context) {
 }
 
 InterpretResult run(ObjRoutine* routine) {
-    CallFrame* frame = &routine->frames[routine->frameCount - 1];
+    CallFrame* frame = routineCurrentFrame(routine);
     routineSetStateRunning(routine);
 
 #define READ_BYTE() (*frame->ip++)
@@ -1390,7 +1390,7 @@ InterpretResult run(ObjRoutine* routine) {
                 if (result != INTERPRET_OK) {
                     return result;
                 }
-                frame = &routine->frames[routine->frameCount - 1];
+                frame = routineCurrentFrame(routine);
                 break;
             }
             case OP_INVOKE: {
@@ -1400,7 +1400,7 @@ InterpretResult run(ObjRoutine* routine) {
                 if (result != INTERPRET_OK) {
                     return result;
                 }
-                frame = &routine->frames[routine->frameCount - 1];
+                frame = routineCurrentFrame(routine);
                 break;
             }
             case OP_SUPER_INVOKE: {
@@ -1411,7 +1411,7 @@ InterpretResult run(ObjRoutine* routine) {
                 if (result != INTERPRET_OK) {
                     return result;
                 }
-                frame = &routine->frames[routine->frameCount - 1];
+                frame = routineCurrentFrame(routine);
                 break;
             }
             case OP_CLOSURE: {
@@ -1443,7 +1443,7 @@ InterpretResult run(ObjRoutine* routine) {
                 if (remainingFrames == 0) {
                     return INTERPRET_OK;
                 }
-                frame = &routine->frames[routine->frameCount - 1];
+                frame = routineCurrentFrame(routine);
                 break;
             }
             case OP_CLASS:
