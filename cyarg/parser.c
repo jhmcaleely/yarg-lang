@@ -44,7 +44,7 @@ typedef struct ObjParser {
     DynamicObjArray errors;
 } ObjParser;
 
-ObjParser* newParser(ObjRoutine* context, ObjAst* ast, ObjScanner* scanner) {
+ObjParser* newParser(ObjRoutine* routine, ObjAst* ast, ObjScanner* scanner) {
     ObjParser* parser = ALLOCATE_OBJ(ObjParser, OBJ_PARSER);
     push(context, IMPL_OBJ_VAL((Obj*)parser));
     parser->panicMode = false;
@@ -1221,7 +1221,7 @@ ObjStmt* declaration(ObjParser* parser) {
     return stmt;
 }
 
-Value parse(ObjRoutine* context) {
+Value parse(ObjRoutine* routine) {
 
     ObjParser* parser = (ObjParser*)AS_OBJ(peek(context, 0));
     advance(parser);
