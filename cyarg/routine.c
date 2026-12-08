@@ -99,8 +99,10 @@ ObjRoutine* newRoutine() {
 }
 
 void runAndRenter(ObjRoutine* routine) {
-    run(routine);
-    pop(routine);
+    InterpretResult execResult = run(routine);
+    if (execResult != INTERPRET_OK) {
+        pop1(routine);
+    }
     pushEntryElements(routine);
     enterEntryFunction(routine);
 }
@@ -199,7 +201,7 @@ static void closeUpvalues(ObjRoutine* routine, size_t last) {
 
 void op_close_upvalues(ObjRoutine* routine) {
     closeUpvalues(routine, routineStackSize(routine) - 1);
-    pop(routine);
+    pop1(routine);
 }
 
 int op_return(ObjRoutine* routine, CallFrame* frame) {
@@ -442,6 +444,17 @@ void popN(ObjRoutine* routine, size_t count) {
     for (size_t i = 0; i < count; i++) {
         pop(routine);
     }
+}
+
+void pop1(ObjRoutine* routine) {
+    routine->stackTopIndex--;
+}
+
+void popNBehindTop(ObjRoutine* routine, size_t count) {
+    ValueCell* top = slot(routine, routine->stackTopIndex - 1);
+    ValueCell* to = slot(routine, routine->stackTopIndex - 1 - count);
+    routine->stackTopIndex -= count;
+    *to = *top;
 }
 
 void popFrame(ObjRoutine* routine, CallFrame* frame) {
