@@ -199,6 +199,7 @@ Value defaultValue(Value type) {
             case TypeChannel:
             case TypeSyncGroup:
             case TypeYargType:
+            case TypeImplementationObj:
                 return NIL_VAL;
         }
     }
@@ -404,6 +405,7 @@ ObjString* valueToString(Value value) {
             case TypeFunction: return objectToString(value.as.obj);
             case TypeChannel:  return objectToString(value.as.obj);
             case TypeSyncGroup: return objectToString(value.as.obj);
+            case TypeImplementationObj: return objectToString(value.as.obj);
         }
     }
     return NULL;
@@ -438,6 +440,7 @@ bool valuesEqual(Value a, Value b) {
         case TypeFunction:
         case TypeChannel:
         case TypeSyncGroup:
+        case TypeImplementationObj:
             return AS_OBJ(a) == AS_OBJ(b);
     }
     assert(false && "Unhandled value type in valuesEqual");
