@@ -157,14 +157,14 @@ static Value resultPair(Value error, Value result) {
     return resultValue;
 }
 
-bool resumeRoutine(ObjRoutine* routine, ObjRoutine* target, size_t argCount, Value argument, Value* result) {
+bool resumeRoutine(ObjRoutine* routine, ObjRoutine* target, size_t argCount) {
     if (target->state == EXEC_UNBOUND) {
         push(target, FUNCTION_VAL(target->entryFunction));
     }
 
     if (argCount == 1) {
-        bindEntryArgs(target, argument);
-        push(target, argument);
+        bindEntryArgs(target, peek(routine, 0));
+        push(target, peek(routine, 0));
     } else {
         assert(argCount == 0);
     }
@@ -175,11 +175,11 @@ bool resumeRoutine(ObjRoutine* routine, ObjRoutine* target, size_t argCount, Val
     if (execResult == INTERPRET_OK) {
         target->result = pop(target);
         Value resultValue = resultPair(NIL_VAL, target->result);
-        *result = resultValue;
+        push(routine, resultValue);
         return true;
     } else {
         Value resultValue = resultPair(target->error, NIL_VAL);
-        *result = resultValue;
+        push(routine, resultValue);
         return true;
     }
 }
@@ -218,7 +218,7 @@ int op_return(ObjRoutine* routine, CallFrame* frame) {
 }
 
 
-bool startRoutine(ObjRoutine* routine, ObjRoutine* target, size_t argCount, Value argument) {
+bool startRoutine(ObjRoutine* routine, ObjRoutine* target, size_t argCount) {
 
     if (target->state != EXEC_UNBOUND) {
         return false;
@@ -229,7 +229,7 @@ bool startRoutine(ObjRoutine* routine, ObjRoutine* target, size_t argCount, Valu
     }
 
     if (argCount == 1) {
-        bindEntryArgs(target, argument);
+        bindEntryArgs(target, peek(routine, 0));
     }
 
     pushEntryElements(target);
@@ -240,21 +240,21 @@ bool startRoutine(ObjRoutine* routine, ObjRoutine* target, size_t argCount, Valu
     return true;
 }
 
-bool receiveFromRoutine(ObjRoutine* routine, Value* result) {
+bool receiveFromRoutine(ObjRoutine* routine, ObjRoutine* target) {
 
 #ifdef CYARG_PICO_BUSY_SYNC
-    while (routine->state == EXEC_RUNNING) {
+    while (target->state == EXEC_RUNNING) {
         tight_loop_contents();
     }
 #endif    
         
-    if (routine->state == EXEC_CLOSED || routine->state == EXEC_SUSPENDED) {
-        Value resultValue = resultPair(NIL_VAL, routine->result);
-        *result = resultValue;
+    if (target->state == EXEC_CLOSED || target->state == EXEC_SUSPENDED) {
+        Value resultValue = resultPair(NIL_VAL, target->result);
+        push(routine, resultValue);
         return true;
-    } else if (routine->state == EXEC_ERROR) {
-        Value resultValue = resultPair(routine->error, NIL_VAL);
-        *result = resultValue;
+    } else if (target->state == EXEC_ERROR) {
+        Value resultValue = resultPair(target->error, NIL_VAL);
+        push(routine, resultValue);
         return true;
     } else {
         return false;
