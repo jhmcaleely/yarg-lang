@@ -138,7 +138,7 @@ static void defineGlobal(ObjRoutine* context, const char* name, Value value) {
     push(context, STRING_VAL(nameString));
 
     keyValueStoreSetValue(&vm.globals, nameString, &value);
-    pop(context);
+    pop1(context);
 }
 
 void initVMMemory(void) {
@@ -371,7 +371,7 @@ static void bindMethod(ObjRoutine* routine, ObjClass* klass, ObjString* name) {
     }
 
     ObjBoundMethod* bound = newBoundMethod(peek(routine, 0), AS_CLOSURE(method));
-    pop(routine);
+    pop1(routine);
     push(routine, BOUNDMETHOD_VAL(bound));
 }
 
@@ -379,7 +379,7 @@ static void defineMethod(ObjRoutine* routine, ObjString* name) {
     Value method = peek(routine, 0);
     ObjClass* klass = AS_CLASS(peek(routine, 1));
     keyValueStoreSetValue(&klass->methods, name, &method);
-    pop(routine);
+    pop1(routine);
 }
 
 static bool derefArrayElement(ObjRoutine* routine) {
@@ -843,7 +843,7 @@ InterpretResult run(ObjRoutine* routine) {
             case OP_NIL: push(routine, NIL_VAL); break;
             case OP_TRUE: push(routine, BOOL_VAL(true)); break;
             case OP_FALSE: push(routine, BOOL_VAL(false)); break;
-            case OP_POP: pop(routine); break;
+            case OP_POP: pop1(routine); break;
             case OP_GET_BUILTIN: {
                 uint8_t builtin = READ_BYTE();
                 BuiltinFun builtinFn = getBuiltinFunction(builtin);
@@ -889,7 +889,7 @@ InterpretResult run(ObjRoutine* routine) {
                 vm_mutex_enter_blocking(&vm.env);
                 ObjString* name = READ_STRING();
                 keyValueStoreSet(&vm.globals, name, peekCell(routine, 0));
-                pop(routine);
+                pop1(routine);
                 vm_mutex_exit(&vm.env);
                 break;
             }
@@ -930,14 +930,14 @@ InterpretResult run(ObjRoutine* routine) {
             case OP_INITIALISE_DEFAULT: {
                 Value targetType = peek(routine, 0);
                 Value result = defaultValue(targetType);
-                pop(routine);
+                pop1(routine);
                 pushTyped(routine, result, targetType);
                 break;
             }
             case OP_DUPLICATE: {
                 Value rhs = peek(routine, 0);
                 Value lhs = duplicateValue(rhs);
-                pop(routine);
+                pop1(routine);
                 push(routine, lhs);
                 break;
             }
@@ -972,7 +972,7 @@ InterpretResult run(ObjRoutine* routine) {
 
                     Value value;
                     if (keyValueStoreGetValue(&instance->fields, name, &value)) {
-                        pop(routine); // Instance
+                        pop1(routine); // Instance
                         push(routine, value);
                         break;
                     }
@@ -988,7 +988,7 @@ InterpretResult run(ObjRoutine* routine) {
                         return INTERPRET_RUNTIME_ERROR;
                     }
                     Value result = structField(structVal, index);
-                    pop(routine);
+                    pop1(routine);
                     push(routine, result);
                 } else if (isStructPointer(peek(routine, 0))) {
                     Value pointerVal = peek(routine, 0);
@@ -1032,7 +1032,7 @@ InterpretResult run(ObjRoutine* routine) {
                     Value v = peek(routine, 0);
                     keyValueStoreSetValue(&instance->fields, READ_STRING(), &v);
                     Value value = pop(routine);
-                    pop(routine);
+                    pop1(routine);
                     push(routine, value);
                 } else if (IS_STRUCT(peek(routine, 1))) {
                     Value structVal = peek(routine, 1);
@@ -1047,7 +1047,7 @@ InterpretResult run(ObjRoutine* routine) {
                         return INTERPRET_RUNTIME_ERROR;
                     }
                     Value result = pop(routine);                 
-                    pop(routine);
+                    pop1(routine);
                     push(routine, result);
                 }
                 break;
@@ -1674,7 +1674,7 @@ void unaryIntOp(ObjRoutine* routine, int op) {
     allocateIntValue(&negI, a->d_);
     int_set_t(a, AS_INT(negI));
     int_neg(AS_INT(negI));
-    pop(routine);
+    pop1(routine);
     push(routine, negI);
 }
 

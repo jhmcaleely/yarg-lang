@@ -39,13 +39,13 @@ ObjStmt* pushNewStmt(ObjRoutine* routine, ObjType type, int line) {
         case OBJ_STMT_FIELDDECLARATION: stmt = (ObjStmt*) ALLOCATE_OBJ(ObjStmtFieldDeclaration, OBJ_STMT_FIELDDECLARATION); break;
         default: assert(!"Unsupported statement type in pushNewStmt"); break;
     }
-    push(context, IMPL_OBJ_VAL(stmt));
+    push(routine, IMPL_OBJ_VAL(stmt));
     stmt->line = line;
     return stmt;
 }
 
 ObjStmt* pushNewStmtDeclaration(ObjRoutine* routine, ObjType type, const char* name, int nameLength, int line) {
-    ObjStmt* stmt = pushNewStmt(context, type, line);
+    ObjStmt* stmt = pushNewStmt(routine, type, line);
 
     ObjString* objName = copyString(name, nameLength);
     switch (type) {
@@ -60,11 +60,11 @@ ObjStmt* pushNewStmtDeclaration(ObjRoutine* routine, ObjType type, const char* n
 
 void appendPlaceAlias(ObjRoutine* routine, ObjStmtPlaceDeclaration* place, ObjExpr* location, const char* name, int nameLength) {
     ObjPlaceAlias* alias = ALLOCATE_OBJ(ObjPlaceAlias, OBJ_PLACEALIAS);
-    push(context, IMPL_OBJ_VAL(alias));
+    push(routine, IMPL_OBJ_VAL(alias));
     alias->name = copyString(name, nameLength);
     alias->location = location;
     appendToDynamicObjArray(&place->aliases, (Obj*)alias);
-    pop(context);
+    pop1(routine);
 }
 
 ObjExprOperation* newExprOperation(ObjExpr* rhs, ExprOp op) {
@@ -110,9 +110,9 @@ ObjExprNumber* newExprNumberFromCint(int constant) {
 
 ObjExprNamedVariable* newExprNamedVariable(ObjRoutine* routine, const char* name, int nameLength) {
     ObjExprNamedVariable* var = ALLOCATE_OBJ(ObjExprNamedVariable, OBJ_EXPR_NAMEDVARIABLE);
-    push(context, IMPL_OBJ_VAL(var));
+    push(routine, IMPL_OBJ_VAL(var));
     var->name = copyString(name, nameLength);
-    pop(context);
+    pop1(routine);
     return var;
 }
 
@@ -131,9 +131,9 @@ ObjExprAddress* newExprAddress(uintptr_t value) {
 
 ObjExprString* newExprString(ObjRoutine* routine, const char* str, int strLength) {
     ObjExprString* string = ALLOCATE_OBJ(ObjExprString, OBJ_EXPR_STRING);
-    push(context, IMPL_OBJ_VAL(string));
+    push(routine, IMPL_OBJ_VAL(string));
     string->string = copyStringWithEscapes(str, strLength);
-    pop(context);
+    pop1(routine);
     return string;
 }
 
@@ -181,17 +181,17 @@ ObjExprBuiltin* newExprBuiltin(ExprBuiltin fn, int arity) {
 
 ObjExprDot* newExprDot(ObjRoutine* routine, const char* name, int nameLength) {
     ObjExprDot* expr = ALLOCATE_OBJ(ObjExprDot, OBJ_EXPR_DOT);
-    push(context, IMPL_OBJ_VAL(expr));
+    push(routine, IMPL_OBJ_VAL(expr));
     expr->name = copyString(name, nameLength);
-    pop(context);
+    pop1(routine);
     return expr;
 }
 
 ObjExprSuper* newExprSuper(ObjRoutine* routine, const char* name, int nameLength) {
     ObjExprSuper* expr = ALLOCATE_OBJ(ObjExprSuper, OBJ_EXPR_SUPER);
-    push(context, IMPL_OBJ_VAL(expr));
+    push(routine, IMPL_OBJ_VAL(expr));
     expr->name = copyString(name, nameLength);
-    pop(context);
+    pop1(routine);
     return expr;
 }
 

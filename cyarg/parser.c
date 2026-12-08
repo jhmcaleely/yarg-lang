@@ -46,14 +46,14 @@ typedef struct ObjParser {
 
 ObjParser* newParser(ObjRoutine* routine, ObjAst* ast, ObjScanner* scanner) {
     ObjParser* parser = ALLOCATE_OBJ(ObjParser, OBJ_PARSER);
-    push(context, IMPL_OBJ_VAL((Obj*)parser));
+    push(routine, IMPL_OBJ_VAL((Obj*)parser));
     parser->panicMode = false;
-    parser->context = context;
+    parser->context = routine;
     parser->ast = ast;
     parser->prevExpr = NULL;
     parser->scanner = scanner;
     initDynamicObjArray(&parser->errors);
-    pop(context);
+    pop1(routine);
     return parser;
 }
 
@@ -74,7 +74,7 @@ void pushWorkingNode(ObjParser* parser, Obj* obj) {
 }
 
 void popWorkingNode(ObjParser* parser) {
-    pop(parser->context);
+    pop1(parser->context);
 } 
 
 typedef ObjExpr* (*AstParseFn)(ObjParser* parser, bool canAssign);
@@ -930,7 +930,7 @@ static ObjStmtExpression* expressionStatement(ObjParser* parser, ObjType type, b
         stmt->expression = expression(parser);
         consume(parser, TOKEN_SEMICOLON, msg);
     }
-    pop(parser->context);
+    pop1(parser->context);
     return stmt;
 }
 
@@ -946,7 +946,7 @@ static ObjStmtPoke* pokeStatement(ObjParser* parser) {
         stmt->assignment = expression(parser);
     }
     consume(parser, TOKEN_SEMICOLON, "Expect ';' after value.");
-    pop(parser->context);
+    pop1(parser->context);
     return stmt;
 }
 
@@ -1042,7 +1042,7 @@ ObjStmt* ifStatement(ObjParser* parser) {
         ctrl->elseStmt = statement(parser);
     }
     
-    pop(parser->context);
+    pop1(parser->context);
     return (ObjStmt*)ctrl;
 }
 
@@ -1055,7 +1055,7 @@ ObjStmtWhile* whileStatement(ObjParser* parser) {
 
     loop->loop = statement(parser);
 
-    pop(parser->context);
+    pop1(parser->context);
     return loop;
 }
 
@@ -1084,14 +1084,14 @@ static ObjStmtFor* forStatement(ObjParser* parser) {
 
     loop->body = statement(parser);
 
-    pop(parser->context);
+    pop1(parser->context);
     return loop;
 }
 
 ObjStmtBlock* blockStatement(ObjParser* parser) {
     ObjStmtBlock* stmt = (ObjStmtBlock*) pushNewStmt(parser->context, OBJ_STMT_BLOCK, parser->previous.line);
     block(parser, &stmt->statements);
-    pop(parser->context);
+    pop1(parser->context);
     return stmt;
 }
 
@@ -1180,7 +1180,7 @@ static void placeAliasDeclaration(ObjParser* parser, ObjStmtPlaceDeclaration* pl
     consume(parser, TOKEN_IDENTIFIER, "Expect place name.");
     appendPlaceAlias(parser->context, place, location, parser->previous.start, parser->previous.length);
 
-    pop(parser->context);
+    pop1(parser->context);
     consume(parser, TOKEN_SEMICOLON, "Expect ';' after place declaration.");
 }
 
@@ -1198,7 +1198,7 @@ static ObjStmtPlaceDeclaration* placeDeclaration(ObjParser* parser) {
         placeAliasDeclaration(parser, place);
     }
 
-    pop(parser->context);
+    pop1(parser->context);
     return place;
 }
 
@@ -1223,7 +1223,7 @@ ObjStmt* declaration(ObjParser* parser) {
 
 Value parse(ObjRoutine* routine) {
 
-    ObjParser* parser = (ObjParser*)AS_OBJ(peek(context, 0));
+    ObjParser* parser = (ObjParser*)AS_OBJ(peek(routine, 0));
     advance(parser);
 
     ObjStmt** cursor = &parser->ast->statements;
