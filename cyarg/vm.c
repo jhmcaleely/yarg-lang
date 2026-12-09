@@ -209,7 +209,16 @@ void initVMRuntime(void) {
 }
 
 void freeVM(void) {
+#ifdef CYARG_FEATURE_TEST_SYSTEM
+    ts_end_session();
+#endif
+
+    vm.core1 = NULL;
+    freeRoutine(&vm.core0);
+    freeFunction(&vm.bootFunction);
+
     keyValueStoreFree(&vm.globals);
+
     vm.initString = NULL;
     vm.thisString = NULL;
     vm.superString = NULL;
@@ -221,12 +230,6 @@ void freeVM(void) {
     stringStoreFree(&vm.stringStore);
 #else
     freeTable(&vm.stringStore);
-#endif
-    freeRoutine(&vm.core0);
-    freeFunction(&vm.bootFunction);
-    vm.core1 = NULL;
-#ifdef CYARG_FEATURE_TEST_SYSTEM
-    ts_end_session();
 #endif
     vm_objects_free();
 }
