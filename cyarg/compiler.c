@@ -98,9 +98,9 @@ static void initCompiler(Compiler* compiler, FunctionType type, ObjString* name,
     local->depth = 0;
     local->isCaptured = false;
     if (type != TYPE_FUNCTION) {
-        local->name = vm.thisString;
+        local->name = copyString("this", 4);
     } else {
-        local->name = vm.emptyString;
+        local->name = copyString("", 0);
     }
     vm_object_owned(&local->name->obj);
     TR_EXIT(0);
@@ -1247,7 +1247,8 @@ static void generateStmt(ObjStmt* stmt) {
     if (current->function->chunk.numLines == 0 ||
         current->function->chunk.lines[current->function->chunk.numLines - 1].line != stmt->line) {
         if (current->function->chunk.numLines == current->function->chunk.lineCapacity) {
-            int newCapacity = current->function->chunk.lineCapacity + 16;
+            int capacity = current->function->chunk.lineCapacity;
+            int newCapacity = capacity + 16;
             current->function->chunk.lineCapacity = newCapacity;
             current->function->chunk.lines = GROW_ARRAY(ChunkSource, current->function->chunk.lines, newCapacity);
         }

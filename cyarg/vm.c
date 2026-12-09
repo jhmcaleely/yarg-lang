@@ -104,7 +104,7 @@ void runOnCore1(ObjRoutine* routine) {
 #ifdef CYARG_PICO_SDK_TARGET
     vm.core1 = routine;
 
-    routineSetStateRunning(vm.core1);
+    vm.core1->state = EXEC_RUNNING;
     multicore_reset_core1();
     multicore_launch_core1(vmCore1Entry);
 
@@ -185,8 +185,6 @@ void initVMRuntime(void) {
     vm_object_owned(&vm.thisString->obj);
     vm.superString = copyString("super", 5);
     vm_object_owned(&vm.superString->obj);
-    vm.emptyString = copyString("", 0);
-    vm_object_owned(&vm.emptyString->obj);
 
     defineNative(&vm.core0, "clock", clockNative);
     defineNative(&vm.core0, "c_clock_get_hz", clock_get_hzNative);
@@ -229,7 +227,6 @@ void freeVM(void) {
     vm.initString = NULL;
     vm.thisString = NULL;
     vm.superString = NULL;
-    vm.emptyString = NULL;
     vm.libraryPath = NULL;
 #ifdef CYARG_FEATURE_TEST_SYSTEM
     ts_end_session();
@@ -257,7 +254,6 @@ void markVMRoots(void) {
     markObject((Obj*)vm.initString);
     markObject((Obj*)vm.thisString);
     markObject((Obj*)vm.superString);
-    markObject((Obj*)vm.emptyString);
     markObject((Obj*)vm.libraryPath);
     keyValueStoreMark(&vm.globals);
 }
@@ -306,6 +302,7 @@ static InterpretResult callValue(ObjRoutine* routine, Value callee, int argCount
             popNBehindTop(routine, argCount + 1);
             return INTERPRET_OK;
         } else {
+            popN(routine, argCount);
             return INTERPRET_RUNTIME_ERROR;
         }
     } else if (IS_BUILTIN(callee)) {
@@ -314,6 +311,7 @@ static InterpretResult callValue(ObjRoutine* routine, Value callee, int argCount
             popNBehindTop(routine, argCount);
             return INTERPRET_OK;
         } else {
+            popN(routine, argCount);
             return INTERPRET_RUNTIME_ERROR;
         }
     }
@@ -321,8 +319,7 @@ static InterpretResult callValue(ObjRoutine* routine, Value callee, int argCount
     return INTERPRET_RUNTIME_ERROR;
 }
 
-static InterpretResult invokeFromClass(ObjRoutine* routine, ObjClass* klass, ObjString* name,
-                            int argCount) {
+static InterpretResult invokeFromClass(ObjRoutine* routine, ObjClass* klass, ObjString* name, int argCount) {
     Value method;
     if (!keyValueStoreGetValue(&klass->methods, name, &method)) {
         runtimeError(routine, "Undefined property '%s'.", name->chars);

@@ -162,7 +162,9 @@ bool yt_packs_asValue(const ObjConcreteYargType* type) {
             return false;
         case TypePointer:
             return false;
-        
+        case TypeImplementationObj:
+            return false;
+
         case TypeInt:
         case TypeString:
         case TypeClass:
@@ -173,7 +175,6 @@ bool yt_packs_asValue(const ObjConcreteYargType* type) {
         case TypeSyncGroup:
         case TypeMap:
         case TypeYargType:
-        case TypeImplementationObj:
             assert(yt_sizeof_type_storage(type) == sizeof(Value));
             return true;
         }

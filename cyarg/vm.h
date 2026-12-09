@@ -33,7 +33,6 @@ typedef struct {
     ObjString* initString;
     ObjString* thisString;
     ObjString* superString;
-    ObjString* emptyString;
     ObjString* libraryPath;
 
     vm_mutex  mem;

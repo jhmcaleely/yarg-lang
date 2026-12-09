@@ -77,7 +77,7 @@ typedef enum {
    TypePointer,
    TypeMap,
    TypeYargType,
-   TypeImplementationObj    // for internal VM use only.
+   TypeImplementationObj
 } ConcreteYargType;
 
 typedef union {
@@ -124,7 +124,7 @@ typedef struct {
     ObjConcreteYargType string;
     ObjConcreteYargType integer;
 
-    ObjConcreteYargType implementation_obj;
+    ObjConcreteYargType implementation_obj; // only the address matters.
 
     // TODO: review as more types have complete implementations.
     ObjConcreteYargType function;
