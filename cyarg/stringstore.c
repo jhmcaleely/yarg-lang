@@ -16,7 +16,6 @@ void stringStoreInit(StringStore *ss) {
 ObjString *stringStoreStore(StringStore *ss, ObjString *newS) {
     vm_mutex_enter_blocking(&ss->lock);
     assert(newS->sss.l == 0 && newS->sss.l == 0 && newS->sss.t == 0);
-//    printf("Add:%s\n", newS->chars);
     ObjString *s = ss->root;
     int cmp;
     ObjString *towardsRoot = 0;
@@ -145,7 +144,6 @@ void stringStoreDeleteUnmarked(StringStore *ss) {
 //      elif r == 0 => ss.root = l
 //      else ss.root = longest(l, r); longest.m.m.m = shortest -- m is the same child as shortest
 void removeNodeIfUnmarked(StringStore *ss, ObjString *s) {
-//    printf("Node:%d:%s\n", s->obj.isMarked, s->chars);
     vm_mutex_enter_blocking(&ss->lock);
     if (!s->obj.isMarked) {
         if (s->sss.t == 0) {
