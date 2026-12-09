@@ -10,7 +10,6 @@
 #include "stringstore.h"
 
 #include "yargobject.h"
-#include "memory.h"
 
 #include <assert.h>
 #include <string.h>
@@ -18,9 +17,11 @@
 
 void stringStoreInit(StringStore *ss) {
     ss->root = 0;
+    vm_mutex_init(&ss->lock);
 }
 
 ObjString *stringStoreStore(StringStore *ss, ObjString *newS) {
+    vm_mutex_enter_blocking(&ss->lock);
     assert(newS->sss.l == 0 && newS->sss.l == 0 && newS->sss.t == 0);
 //    printf("Add:%s\n", newS->chars);
     ObjString *s = ss->root;
@@ -74,10 +75,12 @@ ObjString *stringStoreStore(StringStore *ss, ObjString *newS) {
             newS = towardsRoot;
         }
     }
+    vm_mutex_exit(&ss->lock);
     return newS;
 }
 
 ObjString *stringStoreGet(StringStore *ss, char const *chars, int length) {
+    vm_mutex_enter_blocking(&ss->lock);
     ObjString *s = ss->root;
     while (s != 0) {
         int cmp = strncmp(chars, s->chars, length);
@@ -92,6 +95,8 @@ ObjString *stringStoreGet(StringStore *ss, char const *chars, int length) {
             break;
        }
     }
+    if (s != 0) vm_object_unowned(&s->obj);
+    vm_mutex_exit(&ss->lock);
     return s;
 }
 
@@ -102,7 +107,6 @@ static void removeNodeIfUnmarked(StringStore *ss, ObjString *);
 // On the way in if they are leaf nodes
 // On the way back after both branches have been visited
 void stringStoreDeleteUnmarked(StringStore *ss) {
-//    printf("parse\n");
     ObjString *s = ss->root;
     while (s != 0) { // going in to the leaves
         if (s->sss.l != 0) {
@@ -151,6 +155,7 @@ void stringStoreDeleteUnmarked(StringStore *ss) {
 int ssss=0;
 void removeNodeIfUnmarked(StringStore *ss, ObjString *s) {
 //    printf("Node:%d:%s\n", s->obj.isMarked, s->chars);
+    vm_mutex_enter_blocking(&ss->lock);
     if (!s->obj.isMarked) {
 //        if (strcmp("seek", s->chars) == 0) {
 //            ssss++;
@@ -209,6 +214,11 @@ void removeNodeIfUnmarked(StringStore *ss, ObjString *s) {
             }
         }
     }
+    vm_mutex_exit(&ss->lock);
+}
+
+void stringStoreFree(StringStore *ss) {
+    vm_mutex_deinit(&ss->lock);
 }
 
 #endif // defined CYARG_ORDERED_STRING_TREE

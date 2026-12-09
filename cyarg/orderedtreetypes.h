@@ -9,6 +9,7 @@
 #define cyarg_orderedtreetypes_h
 
 #include "object.h"
+#include "vm_mutex.h"
 
 #if defined CYARG_ORDERED_STRING_TREE
 
@@ -33,6 +34,7 @@ typedef struct KeyValueStore {
 
 typedef struct StringStore {
     ObjString *root;
+    vm_mutex lock;
 } StringStore;
 
 #else
