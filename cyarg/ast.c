@@ -17,14 +17,14 @@
 ObjAst* newObjAst() {
     TR_ENTRY;
     ObjAst* ast = ALLOCATE_OBJ(ObjAst, OBJ_AST);
-    TR_EXIT(0);
+    TR_EXIT(1);
     return ast;
 }
 
 ObjStmt* pushNewStmt(ObjRoutine* routine, ObjType type, int line) {
     RS_ENTRY;
     TR_ENTRY;
-    ObjStmt* stmt = NULL;
+    ObjStmt* stmt;
     switch (type) {
         case OBJ_STMT_EXPRESSION: stmt = (ObjStmt*) ALLOCATE_OBJ(ObjStmtExpression, OBJ_STMT_EXPRESSION); break;
         case OBJ_STMT_RETURN: stmt = (ObjStmt*) ALLOCATE_OBJ(ObjStmtExpression, OBJ_STMT_RETURN); break;
@@ -44,6 +44,7 @@ ObjStmt* pushNewStmt(ObjRoutine* routine, ObjType type, int line) {
         default: assert(!"Unsupported statement type in pushNewStmt"); break;
     }
     push(routine, IMPL_OBJ_VAL(stmt));
+    vm_object_owned(&stmt->obj);
     stmt->line = line;
     TR_EXIT(0);
     RS_EXIT(1);
@@ -63,6 +64,7 @@ ObjStmt* pushNewStmtDeclaration(ObjRoutine* routine, ObjType type, const char* n
         case OBJ_STMT_FIELDDECLARATION: ((ObjStmtFieldDeclaration*)stmt)->name = objName; break;
         default: assert(!"Unsupported statement type in pushNewStmtDeclaration"); break;
     }
+    vm_object_owned(&objName->obj);
     TR_EXIT(0);
     RS_EXIT(1);
     return stmt;
@@ -73,7 +75,9 @@ void appendPlaceAlias(ObjRoutine* routine, ObjStmtPlaceDeclaration* place, ObjEx
     TR_ENTRY;
     ObjPlaceAlias* alias = ALLOCATE_OBJ(ObjPlaceAlias, OBJ_PLACEALIAS);
     push(routine, IMPL_OBJ_VAL(alias));
+    vm_object_owned(&alias->obj);
     alias->name = copyString(name, nameLength);
+    vm_object_owned(&alias->name->obj);
     alias->location = location;
     appendToDynamicObjArray(&place->aliases, (Obj*)alias);
     pop1(routine);
@@ -96,7 +100,7 @@ ObjExprOperation* newExprOperation(ObjExpr* rhs, ExprOp op) {
     operation->rhs = rhs;
     operation->operation = op;
 
-    TR_EXIT(0);
+    TR_EXIT(1);
     return operation;
 }
 
@@ -105,19 +109,19 @@ ObjExprGrouping* newExprGrouping(ObjExpr* expression) {
     ObjExprGrouping* grp = ALLOCATE_OBJ(ObjExprGrouping, OBJ_EXPR_GROUPING);
     grp->expr.nextExpr = NULL;
     grp->expression = expression;
-    TR_EXIT(0);
+    TR_EXIT(1);
     return grp;
 }
 
 ObjExprNamedVariable* newExprNamedVariable(ObjRoutine* routine, const char* name, int nameLength) {
-    RS_ENTRY;
-    TR_ENTRY;
+    TR_ENTRY;RS_ENTRY;
     ObjExprNamedVariable* var = ALLOCATE_OBJ(ObjExprNamedVariable, OBJ_EXPR_NAMEDVARIABLE);
     push(routine, IMPL_OBJ_VAL(var));
+    vm_object_owned(&var->expr.obj);
     var->name = copyString(name, nameLength);
-    pop1(routine);
+    vm_object_owned(&var->name->obj);
     TR_EXIT(0);
-    RS_EXIT(0);
+    RS_EXIT(1);
     return var;
 }
 
@@ -125,14 +129,14 @@ ObjExprValueLiteral* newExprValueLiteral(Value value) {
     TR_ENTRY;
     ObjExprValueLiteral* lit = ALLOCATE_OBJ(ObjExprValueLiteral, OBJ_EXPR_VALUE_LITERAL);
     lit->value = value;
-    TR_EXIT(0);
+    TR_EXIT(1);
     return lit;
 }
 
 ObjExpr* newExprValueNil() {
     TR_ENTRY;
     ObjExpr* result = (ObjExpr*) newExprValueLiteral(NIL_VAL);
-    TR_EXIT(0);
+    TR_EXIT(1);
     return result;
 }
 
@@ -142,9 +146,9 @@ ObjExprValueLiteral* newExprStringLiteral(ObjRoutine* routine, const char* str, 
     ObjExprValueLiteral* string = ALLOCATE_OBJ(ObjExprValueLiteral, OBJ_EXPR_VALUE_LITERAL);
     push(routine, IMPL_OBJ_VAL(string));
     string->value = STRING_VAL(copyStringWithEscapes(str, strLength));
-    pop1(routine);
+    vm_object_owned(&string->expr.obj);
     TR_EXIT(0);
-    RS_EXIT(0);
+    RS_EXIT(1);
     return string;
 }
 
@@ -199,7 +203,7 @@ ObjExprValueLiteral* newExprNumberFromCuint64(ObjRoutine* routine, uint64_t numb
 ObjExprCall* newExprCall() {
     TR_ENTRY;
     ObjExprCall* call = ALLOCATE_OBJ(ObjExprCall, OBJ_EXPR_CALL);
-    TR_EXIT(0);
+    TR_EXIT(1);
     return call;
 }
 
@@ -208,28 +212,28 @@ ObjExprCallBuiltin* newExprCallBuiltin(ObjExprBuiltin* callee) {
     ObjExprCallBuiltin* call = ALLOCATE_OBJ(ObjExprCallBuiltin, OBJ_EXPR_CALL_BUILTIN);
     call->callee = callee;
     callee->calledImmediately = true;
-    TR_EXIT(0);
+    TR_EXIT(1);
     return call;
 }
 
 ObjExprCollectionInitializer* newExprCollectionInitializer() {
     TR_ENTRY;
     ObjExprCollectionInitializer* collection = ALLOCATE_OBJ(ObjExprCollectionInitializer, OBJ_EXPR_COLLECTION_INITIALIZER);
-    TR_EXIT(0);
+    TR_EXIT(1);
     return collection;
 }
 
 ObjExprCollectionElement* newExprCollectionElement() {
     TR_ENTRY;
     ObjExprCollectionElement* collection = ALLOCATE_OBJ(ObjExprCollectionElement, OBJ_EXPR_COLLECTION_ELEMENT);
-    TR_EXIT(0);
+    TR_EXIT(1);
     return collection;
 }
 
 ObjExprTypeIndexedCollection* newExprTypeIndexedCollection() {
     TR_ENTRY;
     ObjExprTypeIndexedCollection* collection = ALLOCATE_OBJ(ObjExprTypeIndexedCollection, OBJ_EXPR_TYPE_INDEXED_COLLECTION);
-    TR_EXIT(0);
+    TR_EXIT(1);
     return collection;
 }
 
@@ -238,7 +242,7 @@ ObjExprPair* newExprPair(ObjExpr* a, ObjExpr* b) {
     ObjExprPair* pair = ALLOCATE_OBJ(ObjExprPair, OBJ_EXPR_PAIR);
     pair->a = a;
     pair->b = b;
-    TR_EXIT(0);
+    TR_EXIT(1);
     return pair;
 }
 
@@ -248,7 +252,7 @@ ObjExprBuiltin* newExprBuiltin(ExprBuiltin fn, int arity) {
     builtin->expr.nextExpr = NULL;
     builtin->builtin = fn;
     builtin->arity = arity;
-    TR_EXIT(0);
+    TR_EXIT(1);
     return builtin;
 }
 
@@ -257,10 +261,11 @@ ObjExprDot* newExprDot(ObjRoutine* routine, const char* name, int nameLength) {
     TR_ENTRY;
     ObjExprDot* expr = ALLOCATE_OBJ(ObjExprDot, OBJ_EXPR_DOT);
     push(routine, IMPL_OBJ_VAL(expr));
+    vm_object_owned(&expr->expr.obj);
     expr->name = copyString(name, nameLength);
-    pop1(routine);
+    vm_object_owned(&expr->name->obj);
     TR_EXIT(0);
-    RS_EXIT(0);
+    RS_EXIT(1);
     return expr;
 }
 
@@ -269,10 +274,11 @@ ObjExprSuper* newExprSuper(ObjRoutine* routine, const char* name, int nameLength
     TR_ENTRY;
     ObjExprSuper* expr = ALLOCATE_OBJ(ObjExprSuper, OBJ_EXPR_SUPER);
     push(routine, IMPL_OBJ_VAL(expr));
+    vm_object_owned(&expr->expr.obj);
     expr->name = copyString(name, nameLength);
-    pop1(routine);
+    vm_object_owned(&expr->name->obj);
     TR_EXIT(0);
-    RS_EXIT(0);
+    RS_EXIT(1);
     return expr;
 }
 
@@ -280,14 +286,14 @@ ObjExprTypeLiteral* newExprType(ExprTypeLiteral type) {
     TR_ENTRY;
     ObjExprTypeLiteral* expr = ALLOCATE_OBJ(ObjExprTypeLiteral, OBJ_EXPR_TYPE);
     expr->type = type;
-    TR_EXIT(0);
+    TR_EXIT(1);
     return expr;
 }
 
 ObjExprTypeStruct* newExprTypeStruct() {
     TR_ENTRY;
     ObjExprTypeStruct* expr = ALLOCATE_OBJ(ObjExprTypeStruct, OBJ_EXPR_TYPE_STRUCT);
-    TR_EXIT(0);
+    TR_EXIT(1);
     return expr;
 }
 
@@ -714,15 +720,14 @@ ObjString* valueAsSourceString(Value value) {
         ObjString* str = valueToString(value);
         return str;
     }
-    TR_EXIT(0);
+    TR_EXIT(1);
 }
 
 
 void fprintSourceValue(FILE* op, Value value) {
     TR_ENTRY;
     ObjString* str = valueAsSourceString(value);
-    tempRootPush(STRING_VAL(str));
     fprintf(op, "%s", str->chars);
-    tempRootPop();
+    vm_object_owned(&str->obj);
     TR_EXIT(0);
 }

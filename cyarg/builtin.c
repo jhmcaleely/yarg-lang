@@ -37,7 +37,7 @@
 //  - yarg binary files (returned as uint8[])
 //  - text files (returned as string)
 // Both are suitable input to load().
-bool readYargSourceBuiltin(ObjRoutine* routine, int argCount) {
+static bool readYargSourceBuiltin(ObjRoutine* routine, int argCount) {
     RS_ENTRY;
     TR_ENTRY;
     if (argCount != 1) {
@@ -56,6 +56,7 @@ bool readYargSourceBuiltin(ObjRoutine* routine, int argCount) {
 
         Value byteBuffer = allocByteArray(file_size);
         push(routine, byteBuffer);
+        vm_value_owned(&byteBuffer);
 
         readFileIntoBuffer(filename, AS_PACKEDCONTAINER(byteBuffer)->loc, file_size);
     }
@@ -70,6 +71,7 @@ bool readYargSourceBuiltin(ObjRoutine* routine, int argCount) {
         ObjString* sourceString = takeString(source, (int)strlen(source));
 
         push(routine, STRING_VAL(sourceString));
+        vm_object_owned(&sourceString->obj);
     }
     TR_EXIT(0);
     RS_EXIT(1);
@@ -84,7 +86,7 @@ bool readYargSourceBuiltin(ObjRoutine* routine, int argCount) {
 //  - yarg binary files (returned as uint8[])
 //  - text files (returned as string)
 // Both are suitable input to load().
-bool readYargROMSourceBuiltin(ObjRoutine* routine, int argCount) {
+static bool readYargROMSourceBuiltin(ObjRoutine* routine, int argCount) {
     RS_ENTRY;
     TR_ENTRY;
     if (argCount != 2) {
@@ -128,11 +130,13 @@ bool readYargROMSourceBuiltin(ObjRoutine* routine, int argCount) {
     if (format_requested == 1) {
         Value byteArrayValue = createByteArrayAt((uint8_t*)data, length);
         push(routine, byteArrayValue);
+        vm_value_owned(&byteArrayValue);
     }
     else if (format_requested == 2) {
         const char* string = (const char*) data;
         ObjString* sourceString = copyString(string, (int)length);
         push(routine, STRING_VAL(sourceString));
+        vm_object_owned(&sourceString->obj);
     }
     else {
         runtimeError(routine, "Unsupported format requested: %d.", format_requested);
@@ -142,10 +146,10 @@ bool readYargROMSourceBuiltin(ObjRoutine* routine, int argCount) {
     }
     TR_EXIT(0);
     RS_EXIT(1);
-    return true;
+   return true;
 }
 
-bool compileBuiltin(ObjRoutine* routine, int argCount) {
+static bool compileBuiltin(ObjRoutine* routine, int argCount) {
     RS_ENTRY;
     TR_ENTRY;
     if (argCount != 1) {
@@ -162,14 +166,17 @@ bool compileBuiltin(ObjRoutine* routine, int argCount) {
     }
 
     Value compileResult = compile(routine);
-    push(routine, compileResult);
     Value compileError = structField(compileResult, 0);
     Value compileFunction = structField(compileResult, 1);
 
     if (IS_NIL(compileError)) {
         ObjClosure* closure = newClosure(AS_FUNCTION(compileFunction));
         setStructField(compileResult, 1, CLOSURE_VAL(closure));
+        vm_object_owned(&closure->obj);
     }
+
+    vm_value_owned(&compileFunction);
+    vm_value_owned(&compileError);
 
     TR_EXIT(0);
     RS_EXIT(1); // compileResult
@@ -183,6 +190,7 @@ static Value resultPair(Value error, Value result) {
     setStructField(resultValue, 1, result);
     TR_EXIT(0);
     return resultValue;
+    TR_EXIT(1);
 }
 
 bool loadBuiltin(ObjRoutine* routine, int argCount) {
@@ -202,25 +210,30 @@ bool loadBuiltin(ObjRoutine* routine, int argCount) {
         uint8_t* buffer = (uint8_t*)container->loc;
         ObjFunction* function = loadPackageFromBuffer(routine, buffer, arrayType->cardinality);
         Value functionVal = function ? FUNCTION_VAL(function) : NIL_VAL;
-        push(routine, functionVal);
         Value loadResult = resultPair(NIL_VAL, functionVal);
-        pop1(routine);
         push(routine, loadResult);
+        vm_value_owned(&loadResult);
+        if (function != 0) {
+            popNBehindTop(routine, 1); // function
+        }
 
         setStructField(loadResult, 1, functionVal);
     } else if (IS_STRING(arg)) {
         Value compileResult = compile(routine);
-        push(routine, compileResult);
         Value compileError = structField(compileResult, 0);
         Value compileFunction = structField(compileResult, 1);
 
         Value loadResult = resultPair(compileError, NIL_VAL);
         push(routine, loadResult);
+        vm_value_owned(&loadResult);
+
         if (IS_NIL(compileError)) {
             setStructField(loadResult, 1, compileFunction);
         }
-        popN(routine, 2);
-        push(routine, loadResult);
+
+        popNBehindTop(routine, 1); // compileResult
+        vm_value_owned(&compileFunction);
+        vm_value_owned(&compileError);
     } else {
         runtimeError(routine, "Argument to load must be a byte array or a string.");
         TR_EXIT(0);
@@ -232,18 +245,20 @@ bool loadBuiltin(ObjRoutine* routine, int argCount) {
     Value functionVal = structField(loadResult, 1);
 
     if (!IS_NIL(functionVal)) {
-        push(routine, functionVal);
         ObjClosure* closure = newClosure(AS_FUNCTION(functionVal));
         setStructField(loadResult, 1, CLOSURE_VAL(closure));
-        pop1(routine);
+        vm_value_owned(&loadResult); // already owned?
+        vm_object_owned(&closure->obj);
     }
+
+    vm_value_owned(&functionVal); // generally functionVal is already owned by the collection so adding to GC will fail
 
     TR_EXIT(0);
     RS_EXIT(1);
     return true;
 }
 
-bool makeChannelBuiltin(ObjRoutine* routine, int argCount) {
+static bool makeChannelBuiltin(ObjRoutine* routine, int argCount) {
     RS_ENTRY;
     TR_ENTRY;
     if (argCount >= 2) {
@@ -269,6 +284,7 @@ bool makeChannelBuiltin(ObjRoutine* routine, int argCount) {
     size_t capacity = as_positive_integer(valCapacity);
 
     ObjChannelContainer* channel = newChannel(routine, capacity);
+
     if (channel == NULL) {
         TR_EXIT(0);
         RS_EXIT(0);
@@ -281,7 +297,7 @@ bool makeChannelBuiltin(ObjRoutine* routine, int argCount) {
     }
 }
 
-bool sendChannelBuiltin(ObjRoutine* routine, int argCount) {
+static bool sendChannelBuiltin(ObjRoutine* routine, int argCount) {
     RS_ENTRY;
     TR_ENTRY;
     if (argCount != 2) {
@@ -303,7 +319,6 @@ bool sendChannelBuiltin(ObjRoutine* routine, int argCount) {
 
     ObjChannelContainer* channel = AS_CHANNEL(channelVal);
     sendChannel(channel, dataVal);
-
     push(routine, NIL_VAL);
 
     TR_EXIT(0);
@@ -311,7 +326,7 @@ bool sendChannelBuiltin(ObjRoutine* routine, int argCount) {
     return true;
 }
 
-bool shareChannelBuiltin(ObjRoutine* routine, int argCount) {
+static bool shareChannelBuiltin(ObjRoutine* routine, int argCount) {
     RS_ENTRY;
     TR_ENTRY;
     if (argCount != 2) {
@@ -340,7 +355,7 @@ bool shareChannelBuiltin(ObjRoutine* routine, int argCount) {
     return true;
 }
 
-bool cpeekBuiltin(ObjRoutine* routine, int argCount) {
+static bool cpeekBuiltin(ObjRoutine* routine, int argCount) {
     RS_ENTRY;
     TR_ENTRY;
     if (argCount != 1) {
@@ -367,7 +382,7 @@ bool cpeekBuiltin(ObjRoutine* routine, int argCount) {
     return true;
 }
 
-bool makeSyncGroupBuiltin(ObjRoutine* routine, int argCount) {
+static bool makeSyncGroupBuiltin(ObjRoutine* routine, int argCount) {
     RS_ENTRY;
     TR_ENTRY;
     if (argCount != 1) {
@@ -393,6 +408,7 @@ bool makeSyncGroupBuiltin(ObjRoutine* routine, int argCount) {
                 RS_EXIT(0);
                 return false;
             }
+            vm_value_owned(&element);
         }
     } else if (t->element_type->yt != TypeChannel) {
         runtimeError(routine, "Array must contain only channel items.");
@@ -401,15 +417,14 @@ bool makeSyncGroupBuiltin(ObjRoutine* routine, int argCount) {
         return false;
     }
 
-    ObjSyncGroup* group = newSyncGroup(routine, items);
+    (void) newSyncGroup(routine, items);
 
-    push(routine, SYNCGROUP_VAL((Obj*)group));
     TR_EXIT(0);
     RS_EXIT(1);
     return true;
 }
 
-bool makeRoutineBuiltin(ObjRoutine* routine, int argCount) {
+static bool makeRoutineBuiltin(ObjRoutine* routine, int argCount) {
     RS_ENTRY;
     TR_ENTRY;
     if (argCount != 1) {
@@ -430,6 +445,7 @@ bool makeRoutineBuiltin(ObjRoutine* routine, int argCount) {
 
     if (bindEntryFn(newR, closure)) {
         push(routine, ROUTINE_VAL(newR));
+        vm_object_owned(&newR->obj);
         TR_EXIT(0);
         RS_EXIT(1);
         return true;
@@ -442,7 +458,7 @@ bool makeRoutineBuiltin(ObjRoutine* routine, int argCount) {
     }
 }
 
-bool resumeBuiltin(ObjRoutine* routine, int argCount) {
+static bool resumeBuiltin(ObjRoutine* routine, int argCount) {
     RS_ENTRY;
     TR_ENTRY;
     if (argCount < 1 || argCount > 2) {
@@ -452,8 +468,10 @@ bool resumeBuiltin(ObjRoutine* routine, int argCount) {
         return false;
     }
 
+    Value argVal = NIL_VAL;
     Value routineVal = NIL_VAL;
     if (argCount == 2) {
+        argVal = peek(routine, 0);
         routineVal = peek(routine, 1);
     } else if (argCount == 1) {
         routineVal = peek(routine, 0);
@@ -482,7 +500,7 @@ bool resumeBuiltin(ObjRoutine* routine, int argCount) {
     return ok;
 }
 
-bool startBuiltin(ObjRoutine* routine, int argCount) {
+static bool startBuiltin(ObjRoutine* routine, int argCount) {
     RS_ENTRY;
     TR_ENTRY;
     if (argCount < 1 || argCount > 2) {
@@ -492,8 +510,10 @@ bool startBuiltin(ObjRoutine* routine, int argCount) {
         return false;
     }
 
+    Value argVal = NIL_VAL;
     Value targetRoutineVal = NIL_VAL;
     if (argCount == 2) {
+        argVal = peek(routine, 0);
         targetRoutineVal = peek(routine, 1);
     } else if (argCount == 1) {
         targetRoutineVal = peek(routine, 0);
@@ -516,7 +536,7 @@ bool startBuiltin(ObjRoutine* routine, int argCount) {
     return ok;
 }
 
-bool receiveBuiltin(ObjRoutine* routine, int argCount) {
+static bool receiveBuiltin(ObjRoutine* routine, int argCount) {
     RS_ENTRY;
     TR_ENTRY;
     if (argCount != 1) {
@@ -535,28 +555,33 @@ bool receiveBuiltin(ObjRoutine* routine, int argCount) {
         return false;
     }
 
+    bool ok;
     if (IS_CHANNEL(targetVal)) {
-        Value res = receiveChannel(AS_CHANNEL(targetVal));
-        push(routine, res);
-        TR_EXIT(0);
-        RS_EXIT(1);
-        return true;
-    } else if (IS_ROUTINE(targetVal)) {
-        bool ok = receiveFromRoutine(routine, AS_ROUTINE(targetVal));
-        TR_EXIT(0);
-        RS_EXIT(1);
-        return ok;
-    } else {
-        assert(IS_SYNCGROUP(targetVal));
-        Value res = receiveSyncGroup(AS_SYNCGROUP(targetVal));
-        push(routine, res);
-        TR_EXIT(0);
-        RS_EXIT(1);
-        return true;
+        push(routine, receiveChannel(AS_CHANNEL(targetVal)));
+        ok = true;
     }
+    else if (IS_ROUTINE(targetVal)) {
+        Value v;
+        ok = receiveFromRoutine(AS_ROUTINE(targetVal), &v);
+        if (ok) {
+            push(routine, v);
+            vm_value_owned(&v);
+        }
+    }
+    else if (IS_SYNCGROUP(targetVal)) {
+        push(routine, receiveSyncGroup(AS_SYNCGROUP(targetVal)));
+        ok = true;
+    }
+    else {
+        push(routine, NIL_VAL);
+        ok = true;
+    }
+    TR_EXIT(0);
+    RS_EXIT(ok != false);
+    return ok;
 }
 
-bool peekBuiltin(ObjRoutine* routine, int argCount) {
+static bool peekBuiltin(ObjRoutine* routine, int argCount) {
     RS_ENTRY;
     TR_ENTRY;
 
@@ -582,20 +607,18 @@ bool peekBuiltin(ObjRoutine* routine, int argCount) {
     push(routine, UI32_VAL(res));
 #elif defined(CYARG_OS_HOSTED)
 #ifdef CYARG_FEATURE_TEST_SYSTEM
-    size_t res = tsRead(nominal_address);
-    Value result = SIZE_T_UI_VAL(res);
+    push(routine, SIZE_T_UI_VAL(tsRead(nominal_address)));
 #else
-    Value result = SIZE_T_UI_VAL(0);
+         push(routine, SIZE_T_UI_VAL(0));
 #endif
-    push(routine, result);
-    printf("peek(%p) -> %zx\n", (void*)nominal_address, AS_SIZE_T(result));
+    printf("peek(%p) -> %x\n", (void*)nominal_address, AS_UI32(peek(routine, 0)));
 #endif
     TR_EXIT(0);
     RS_EXIT(1);
     return true;
 }
 
-bool lenBuiltin(ObjRoutine* routine, int argCount) {
+static bool lenBuiltin(ObjRoutine* routine, int argCount) {
     RS_ENTRY;
     TR_ENTRY;
     if (argCount != 1) {
@@ -608,6 +631,7 @@ bool lenBuiltin(ObjRoutine* routine, int argCount) {
     Value res = op_len(routine);
     if (!IS_NIL(res)) {
         push(routine, res);
+        vm_value_owned(&res);
         TR_EXIT(0);
         RS_EXIT(1);
         return true;
@@ -618,7 +642,7 @@ bool lenBuiltin(ObjRoutine* routine, int argCount) {
     }
 }
 
-bool pinBuiltin(ObjRoutine* routine, int argCount) {
+static bool pinBuiltin(ObjRoutine* routine, int argCount) {
     RS_ENTRY;
     TR_ENTRY;
     if (argCount != 1) {
@@ -680,16 +704,20 @@ Value createPointerAndTarget(ObjRoutine* routine, const ObjConcreteYargType* tar
     TR_ENTRY;
 
     const ObjConcreteYargType* pointerType = newYargPointerType(targetType);
-    push(routine, YARGTYPE_VAL(pointerType));
 
     Value targetVal = newPackedValueContainer(targetType);
     ObjPackedContainer* targetContainer = AS_PACKEDCONTAINER(targetVal);
 
     Value pointerVal = createPackedContainerFor(targetContainer, 0, pointerType);
-    pop1(routine);
+    push(routine, pointerVal);
+    vm_value_owned(&pointerVal);
+
+    vm_object_owned(&targetContainer->obj); // todo - needed?
+    vm_value_owned(&targetVal);
+    vm_object_owned(&pointerType->obj);
 
     TR_EXIT(0);
-    RS_EXIT(0);
+    RS_EXIT(1);
     return pointerVal;
 }
 
@@ -743,15 +771,18 @@ static bool new_Builtin(ObjRoutine* routine, int argCount) {
             // TODO: revisit when arrays become value types.
             Value res = defaultValue(typeToCreate);
             push(routine, res);
+            vm_value_owned(&res);
             TR_EXIT(0);
             RS_EXIT(1);
             return true;
         }
+
         case TypeMap: {
             // TODO: revisit if maps become value types.
             if (isSupportedMapKeyType(AS_YARGTYPE(typeToCreate))) {
                 ObjMap *map = newMap((ObjConcreteYargTypeMap*)AS_YARGTYPE(typeToCreate));
                 push(routine, MAP_VAL(map));
+                vm_object_owned(&map->obj);
                 TR_EXIT(0);
                 RS_EXIT(1);
                 return true;
@@ -790,7 +821,7 @@ static bool new_Builtin(ObjRoutine* routine, int argCount) {
     return false;
 }
 
-bool uint64Builtin(ObjRoutine* routine, int argCount) {
+static bool uint64Builtin(ObjRoutine* routine, int argCount) {
     RS_ENTRY;
     TR_ENTRY;
     Value arg = peek(routine, 0);
@@ -859,7 +890,7 @@ bool uint64Builtin(ObjRoutine* routine, int argCount) {
     return false;
 }
 
-bool int64Builtin(ObjRoutine* routine, int argCount) {
+static bool int64Builtin(ObjRoutine* routine, int argCount) {
     RS_ENTRY;
     TR_ENTRY;
     Value arg = peek(routine, 0);
@@ -928,7 +959,7 @@ bool int64Builtin(ObjRoutine* routine, int argCount) {
     return false;
 }
 
-bool uint32Builtin(ObjRoutine* routine, int argCount) {
+static bool uint32Builtin(ObjRoutine* routine, int argCount) {
     RS_ENTRY;
     TR_ENTRY;
     Value arg = peek(routine, 0);
@@ -993,11 +1024,11 @@ bool uint32Builtin(ObjRoutine* routine, int argCount) {
         }
     }
     TR_EXIT(0);
-    RS_EXIT(0);
+    RS_EXIT(1);
     return false;
 }
 
-bool int32Builtin(ObjRoutine* routine, int argCount) {
+static bool int32Builtin(ObjRoutine* routine, int argCount) {
     RS_ENTRY;
     TR_ENTRY;
     Value arg = peek(routine, 0);
@@ -1066,7 +1097,7 @@ bool int32Builtin(ObjRoutine* routine, int argCount) {
     return false;
 }
 
-bool uint16Builtin(ObjRoutine* routine, int argCount) {
+static bool uint16Builtin(ObjRoutine* routine, int argCount) {
     RS_ENTRY;
     TR_ENTRY;
     Value arg = peek(routine, 0);
@@ -1135,7 +1166,7 @@ bool uint16Builtin(ObjRoutine* routine, int argCount) {
     return false;
 }
 
-bool int16Builtin(ObjRoutine* routine, int argCount) {
+static bool int16Builtin(ObjRoutine* routine, int argCount) {
     RS_ENTRY;
     TR_ENTRY;
     Value arg = peek(routine, 0);
@@ -1204,7 +1235,7 @@ bool int16Builtin(ObjRoutine* routine, int argCount) {
     return false;
 }
 
-bool uint8Builtin(ObjRoutine* routine, int argCount) {
+static bool uint8Builtin(ObjRoutine* routine, int argCount) {
     RS_ENTRY;
     TR_ENTRY;
     Value arg = peek(routine, 0);
@@ -1273,7 +1304,7 @@ bool uint8Builtin(ObjRoutine* routine, int argCount) {
     return false;
 }
 
-bool int8Builtin(ObjRoutine* routine, int argCount) {
+static bool int8Builtin(ObjRoutine* routine, int argCount) {
     RS_ENTRY;
     TR_ENTRY;
     Value arg = peek(routine, 0);
@@ -1342,7 +1373,7 @@ bool int8Builtin(ObjRoutine* routine, int argCount) {
     return false;
 }
 
-bool intBuiltin(ObjRoutine* routine, int argCount) {
+static bool intBuiltin(ObjRoutine* routine, int argCount) {
     RS_ENTRY;
     TR_ENTRY;
     Value arg = peek(routine, 0);
@@ -1374,6 +1405,7 @@ bool intBuiltin(ObjRoutine* routine, int argCount) {
         Value v;
         allocateIntValueFromCuint64(&v, u);
         push(routine, v);
+        vm_value_owned(&v);
         TR_EXIT(0);
         RS_EXIT(1);
         return true;
@@ -1384,6 +1416,7 @@ bool intBuiltin(ObjRoutine* routine, int argCount) {
         allocateIntValue(&v, il);
         int_set_s(s, AS_INT(v));
         push(routine, v);
+        vm_value_owned(&v);
         TR_EXIT(0);
         RS_EXIT(1);
         return true;
@@ -1394,6 +1427,7 @@ bool intBuiltin(ObjRoutine* routine, int argCount) {
         allocateIntValue(&v, il);
         int_set_t(from, AS_INT(v));
         push(routine, v);
+        vm_value_owned(&v);
         TR_EXIT(0);
         RS_EXIT(1);
         return true;
@@ -1407,12 +1441,13 @@ bool intBuiltin(ObjRoutine* routine, int argCount) {
     allocateIntValue(&v, s);
     int_set_i(i, AS_INT(v)); // todo: optimise as only IS_I64 has obj_
     push(routine, v);
+    vm_value_owned(&v);
     TR_EXIT(0);
     RS_EXIT(1);
     return true;
 }
 
-bool floatBuiltin(ObjRoutine* routine, int argCount) {
+static bool floatBuiltin(ObjRoutine* routine, int argCount) {
     RS_ENTRY;
     TR_ENTRY;
     Value arg = peek(routine, 0);
@@ -1467,12 +1502,13 @@ bool floatBuiltin(ObjRoutine* routine, int argCount) {
     return true;
 }
 
-bool stringBuiltin(ObjRoutine* routine, int argCount) {
+static bool stringBuiltin(ObjRoutine* routine, int argCount) {
     RS_ENTRY;
     TR_ENTRY;
     Value arg = peek(routine, 0);
     ObjString* representation = valueToString(arg);
     push(routine, STRING_VAL(representation));
+    vm_object_owned(&representation->obj);
     TR_EXIT(0);
     RS_EXIT(1);
     return true;

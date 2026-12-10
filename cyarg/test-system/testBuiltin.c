@@ -22,6 +22,9 @@
 #include "../yargobject.h"
 #include "../packed_containers.h"
 
+#include <assert.h>
+#include <time.h>
+
 static bool setBuiltin(ObjRoutine *, int);
 static bool readBuiltin(ObjRoutine *, int);
 static bool writeBuiltin(ObjRoutine *, int);
@@ -129,9 +132,9 @@ bool writeBuiltin(ObjRoutine *routine, int argCount) {
 bool interruptBuiltin(ObjRoutine *routine, int argCount) {
     RS_ENTRY;
     bool ok = false;
-    if (argCount == 1)
+    if (argCount == 1 || argCount == 2)
     {
-        Value arg0 = peek(routine, 0);
+        Value arg0 = peek(routine, argCount - 1);
         if (is_positive_integer(arg0) && as_positive_integer(arg0) <= UINT32_MAX)
         {
             uint32_t interruptNumber = (uint32_t) as_positive_integer(arg0);
@@ -141,6 +144,15 @@ bool interruptBuiltin(ObjRoutine *routine, int argCount) {
         {
             char *name = AS_CSTRING(arg0);
             ok = testIntrinsicsTriggerInterruptNamed(name);
+        }
+        if (ok && argCount == 2) {
+            Value arg1 = peek(routine, 0);
+            if (is_positive_integer(arg1) && as_positive_integer(arg1) != 0 || valuesEqual(arg1, BOOL_VAL(true)))
+            {
+                RS_EXIT(0);
+                testIntrinsicsRunWaiting();
+                RS_EXIT(0);
+            }
         }
     }
     if (!ok)
@@ -157,7 +169,7 @@ bool interruptBuiltin(ObjRoutine *routine, int argCount) {
 
 bool syncBuiltin(ObjRoutine *routine, int argCount)
 {
-    RS_ENTRY;
+    TR_ENTRY;RS_ENTRY;
     TsLog *log = testIntrinsicsSync();
 
     Value resultArrayVal = allocValueArray(log->n_);
@@ -167,6 +179,8 @@ bool syncBuiltin(ObjRoutine *routine, int argCount)
         // log entries created with vm_(re)alloc, so we can take ownership.
         ObjString *s = takeString(log->i_[i], (int)strlen(log->i_[i]));
         setArrayElement(resultArrayVal, i, STRING_VAL(s));
+        vm_object_owned(&s->obj);
+        TR_EXIT(2);
     }
     vm_free(log->i_);
     log->i_ = NULL;
@@ -174,7 +188,9 @@ bool syncBuiltin(ObjRoutine *routine, int argCount)
     log->e_ = 0;
 
     push(routine, resultArrayVal);
+    vm_value_owned(&resultArrayVal);
 
+    TR_EXIT(0);
     RS_EXIT(1);
     return true;
 }

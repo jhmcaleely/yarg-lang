@@ -7,6 +7,7 @@
 
 #include "pack_format.h"
 #include "object.h"
+#include "object_gc.h"
 #include "memory.h"
 #include "object_gc.h"
 #include "routine.h"
@@ -22,13 +23,14 @@ ObjFunction *loadPackageFromBuffer(ObjRoutine* routine, uint8_t* buffer, size_t 
     RS_ENTRY;
     int r = PACKAGE_OK;
 
-    ObjFunction **functions = 0;
+    ObjFunction **functions = 0; // todo - use a DynamicObjArray
 
     PackageFileHeader* h = (PackageFileHeader*)buffer;
     assert(sizeof *h == 24);
 
     if (memcmp(h->magic_, packageMagic, PACKAGE_MAGIC_LEN) != 0) {
         r = PACKAGE_PROTOCOL;
+        goto exit;
     }
     if (h->version_ != packageVersion) {
         r = PACKAGE_DATAERR;
@@ -84,6 +86,7 @@ ObjFunction *loadPackageFromBuffer(ObjRoutine* routine, uint8_t* buffer, size_t 
     for (int i = 0; i < h->numChunks_; i++) {
         functions[i] = newFunction();
         push(routine, FUNCTION_VAL(functions[i]));
+        vm_object_owned(&functions[i]->obj);
     }
 
     uint8_t const *startOfCode = next;
@@ -129,6 +132,7 @@ ObjFunction *loadPackageFromBuffer(ObjRoutine* routine, uint8_t* buffer, size_t 
     if (h->numLines_ > 0) {
         for (int i = 0; i < h->numChunks_; i++) {
             functions[i]->fName = copyString((char *)next, (int)strlen((char *)next)); // todo - mark as xip
+            vm_object_owned(&functions[i]->fName->obj);
             next += 16;
         }
     }
@@ -151,6 +155,7 @@ ObjFunction *loadPackageFromBuffer(ObjRoutine* routine, uint8_t* buffer, size_t 
                 char *thisString = (char *)&stringFile[index];
                 ObjString *obj = copyString(thisString, (int)strlen(thisString)); // mark as xip
                 appendToDynamicValueArray(&currentFunction->chunk.constants, STRING_VAL(obj));
+                vm_object_owned(&obj->obj);
                 DP(printf(":\"%s\"", thisString));
                 break;
             }
@@ -161,6 +166,7 @@ ObjFunction *loadPackageFromBuffer(ObjRoutine* routine, uint8_t* buffer, size_t 
                 Int *loadedInt = AS_INT(value);
                 memcpy(loadedInt, thisInt, sizeof (Int) + loadedInt->m_ * sizeof (uint16_t)); // should be able to shallow copy
                 appendToDynamicValueArray(&currentFunction->chunk.constants, value);
+                vm_value_owned(&value);
                 DP(printf(":"); int_print(thisInt));
                 break;
             }
@@ -173,16 +179,18 @@ ObjFunction *loadPackageFromBuffer(ObjRoutine* routine, uint8_t* buffer, size_t 
             case PACK_CONST_TYPE_F: {
                 ObjFunction *thisFun = functions[index];
                 appendToDynamicValueArray(&currentFunction->chunk.constants, FUNCTION_VAL(thisFun));
+#if defined DEBUG_PACK
                 if (thisFun->fName != 0) {
                     char name[21];
                     int len = thisFun->fName->length;
                     len = len > 20 ? 20 : len;
                     memcpy(name, thisFun->fName->chars, len);
                     name[len] = '\0';
-                    DP(printf(":%s", name));
+                    printf(":%s", name);
                 } else {
-                    DP(printf(":<no name>"));
+                    printf(":<no name>");
                 }
+#endif // defined DEBUG_PACK
                 break;
             }
             case PACK_CONST_TYPE_A: {
@@ -200,8 +208,8 @@ ObjFunction *loadPackageFromBuffer(ObjRoutine* routine, uint8_t* buffer, size_t 
 exit:
     if (functions != 0) {
         currentFunction = functions[0];
-        for (int i = 0; i < h->numChunks_; i++) {
-            pop1(routine);
+        for (int i = 1; i < h->numChunks_; i++) {
+            pop1(routine); // all functions except currentFunction
         }
         vm_free(functions);
     } else {
@@ -212,7 +220,7 @@ exit:
 
     if (r == PACKAGE_OK) {
         TR_EXIT(0);
-        RS_EXIT(0);
+        RS_EXIT(1);
         return currentFunction;
     } else {
         TR_EXIT(0);
