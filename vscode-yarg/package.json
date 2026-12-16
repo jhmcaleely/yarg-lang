@@ -1,6 +1,6 @@
 {
     "name": "yarg-lang",
-    "version": "0.5.0",
+    "version": "0.6.0",
     "displayName": "Yarg Language",
     "description": "Yarg Language Support for VS Code",
     "publisher": "yarglang",
