@@ -286,15 +286,22 @@ void op_close_upvalues(ObjRoutine* routine) {
 int op_return(ObjRoutine* routine, CallFrame* frame) {
     TR_ENTRY;
     routine->result = pop(routine);
+    routineMutexEnter(routine);
     closeUpvalues(routine, frame->stackEntryIndex);
     routine->frameCount--;
+    routineMutexLeave(routine);
+
     popFrame(routine, frame);
     push(routine, routine->result);
+
+    routineMutexEnter(routine);
     if (routine->frameCount == 0) {
         routine->state = EXEC_CLOSED;
     } else {
         routine->result = NIL_VAL;
     }
+    routineMutexLeave(routine);
+    
     TR_EXIT(0);
     return routine->frameCount;
 }
