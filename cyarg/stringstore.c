@@ -89,7 +89,6 @@ ObjString *stringStoreGet(StringStore *ss, char const *chars, int length) {
             break;
        }
     }
-    if (s != 0) vm_object_unowned(&s->obj);
     vm_mutex_exit(&ss->lock);
     return s;
 }

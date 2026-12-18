@@ -41,11 +41,11 @@ static void *waitingHelperThreadEntry(void *waitingHelperParamV) {
     char name[26];
     snprintf(name, 26, "/yargsg%p", p.sg);
     pthread_setname_np(name);
-    assert(sem_post(p.sg->ready) == 0); // newSyncGroup can reuse param now
+    EXIT_UNLESS(sem_post(p.sg->ready) == 0); // newSyncGroup can reuse param now
     ObjChannelContainer *ch = AS_CHANNEL(arrayElement(p.sg->channel_array_val, p.i));
     while (1) {
-        int e = sem_wait(borrowAccessSemaphore(ch));
-        assert(sem_post(p.sg->ready) == 0);
+        EXIT_UNLESS(sem_wait(borrowAccessSemaphore(ch)) == 0);
+        EXIT_UNLESS(sem_post(p.sg->ready) == 0);
     }
 }
 
@@ -76,7 +76,7 @@ ObjSyncGroup* newSyncGroup(ObjRoutine* routine, Value itemArray) {
         p.i = (int)i;
         p.sg = group;
         pthread_create(&group->waitingHelper[i], 0, waitingHelperThreadEntry, &p);
-        assert(sem_wait(group->ready) == 0);
+        EXIT_UNLESS(sem_wait(group->ready) == 0);
     }
 #endif
 
@@ -87,14 +87,14 @@ ObjSyncGroup* newSyncGroup(ObjRoutine* routine, Value itemArray) {
 
 void gc_freeSyncGroup(ObjSyncGroup* group) {
 #ifdef CYARG_PTHREADS_SYNC
-    assert(sem_close(group->ready) == 0);
+    (void)sem_close(group->ready);
     char name[26];
     snprintf(name, 26, "/yargsg%p", group);
-    assert(sem_unlink(name) == 0);
+    (void)sem_unlink(name);
     for (size_t i = 0; i < group->num_channels; i++) {
-        ObjChannelContainer *ch = AS_CHANNEL(arrayElement(group->channel_array_val, i));
-        assert(pthread_cancel(group->waitingHelper[i]) == 0);
-        assert(pthread_join(group->waitingHelper[i], 0) == 0); // will hang until all the channels are deleted
+//        ObjChannelContainer *ch = AS_CHANNEL(arrayElement(group->channel_array_val, i));
+        (void)pthread_cancel(group->waitingHelper[i]);
+        (void)pthread_join(group->waitingHelper[i], 0); // will hang until all the channels are deleted
     }
 #endif
     vm_mutex_deinit(&group->group_lock);
@@ -122,7 +122,7 @@ Value receiveSyncGroup(ObjSyncGroup* group) {
 
 #ifdef CYARG_PTHREADS_SYNC
     if (num_channels == 0) goto end;
-    assert(sem_wait(group->ready) == 0);
+    EXIT_UNLESS(sem_wait(group->ready) == 0);
     vm_mutex_enter_blocking(&group->group_lock);
     for (size_t i = 0; i < num_channels; i++) {
         ObjChannelContainer *ch = AS_CHANNEL(arrayElement(group->channel_array_val, i));

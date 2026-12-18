@@ -744,7 +744,6 @@ IntRange int_is_range(Int const *i, int64_t l, uint64_t u)
     return r;
 }
 
-static const IntConcrete2 tenToTheFour = {.m_ = 2, .d_ = 1, .w_[0] = 10000u};
 static const IntConcrete4 tenToTheNineteen = {.m_ = 4, .d_ = 4, .w_ = {2313682944u, 2328306436u}}; // 10000000000000000000
 
 char const *int_to_s(Int const *i, char *s, int n)

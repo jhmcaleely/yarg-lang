@@ -118,7 +118,6 @@ static void sWrite(size_t address, size_t value);
 static void addInterruptHandler(uint32_t intId, void (*address)(void), uint32_t priority);
 static void removeInterruptHandler(uint32_t intId, void (*address)(void));
 static void tslog(char const *, ...);
-static int triggerPendingInterrupts(void);
 
 struct { char *name; int number_; } lut[] =
 {

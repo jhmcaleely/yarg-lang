@@ -661,7 +661,7 @@ static ObjExpr* unary(ObjParser* parser, bool canAssign) {
     switch (operatorType) {
         case TOKEN_BANG: op = EXPR_OP_NOT; break;
         case TOKEN_MINUS: op = EXPR_OP_NEGATE; break;
-        default: break; // Unreachable.
+        default: EXIT_UNLESS(EXIT_SUCCESS); break; // Unreachable.
     }
 
     ObjExprOperation* expr = newExprOperation(rhs, op);
@@ -681,7 +681,7 @@ static ObjExpr* unaryPlace(ObjParser* parser, bool canAssign) {
     ExprOp op;
     switch (operatorType) {
         case TOKEN_STAR: op = EXPR_OP_DEREF_PTR; break;
-        default: break; // Unreachable.
+        default: EXIT_UNLESS(EXIT_SUCCESS); break; // Unreachable.
     }
 
     ObjExprOperation* expr = newExprOperation(rhs, op);

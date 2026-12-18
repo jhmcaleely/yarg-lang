@@ -19,6 +19,8 @@
 #include "value_cell.h"
 #include "packed_containers.h"
 
+#include <unistd.h>
+
 typedef struct ObjStackSlice{
     Obj obj;
     StackSlice slice;
@@ -514,7 +516,7 @@ int routineArity(const ObjRoutine* routine) {
     return routine->entryFunction->function->arity;
 }
 
-size_t routineStackSize(const ObjRoutine* routine) {
+size_t routineStackSize(ObjRoutine* routine) {
     routineMutexEnter(routine);
     size_t sti = routine->stackTopIndex;
     routineMutexLeave(routine);
@@ -614,7 +616,7 @@ static void pushUnlocked(ObjRoutine* routine, Value value) {
         }
     }
 
-    if (newObjArray != 0) {
+    if (addStack && newObjArray != 0) {
         enlargeDynamicObjArray(&routine->additionalSlicesArray, newObjArray, newCapacity);
     }
     if (addStack && routine->addSlice) {

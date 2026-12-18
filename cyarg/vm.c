@@ -238,7 +238,7 @@ void freeVM(void) {
     freeTable(&vm.stringStore);
 #endif
     gc_freeRoutine(&vm.core0);
-    if (vm.core1 != 0 ) gc_freeRoutine(&vm.core1);
+    if (vm.core1 != 0 ) gc_freeRoutine(vm.core1);
 
     freeFunction(&vm.bootFunction);
 
@@ -860,7 +860,7 @@ InterpretResult run(ObjRoutine* routine) {
                     i.as.bigSmallInt.i_.neg_ = instruction == OP_IMMEDIATE_N8 || instruction == OP_IMMEDIATE_N16 || instruction == OP_IMMEDIATE_N24;
                 }
                 i.as.bigSmallInt.i_.literal_ = true;
-                assert(! AS_BIG_SMALL_INT(i).obj);
+                assert(!AS_BIG_SMALL_INT(i).obj_);
                 push(routine, i);
                 break;
             }

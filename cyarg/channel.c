@@ -56,7 +56,7 @@ ObjChannelContainer* newChannel(ObjRoutine* routine, size_t capacity) {
     (void)sem_unlink(name);
     channel->access = sem_open(name, O_CREAT | O_EXCL, S_IRUSR | S_IWUSR, 0);
     char tname[26];
-    int e = pthread_getname_np(pthread_self(), tname, 26);
+    EXIT_UNLESS(pthread_getname_np(pthread_self(), tname, 26) == 0);
     printf("newChannel() %s %ld %zu %s\n", tname, (long)channel->access, channel->occupied, name);
     if (channel->access == SEM_FAILED) {
         runtimeError(routine, "Semaphore open failed.");

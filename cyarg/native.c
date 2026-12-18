@@ -64,7 +64,7 @@ bool irq_add_shared_handlerNative(ObjRoutine* routine, int argCount) {
 #if defined(CYARG_PICO_SDK_TARGET)
     irq_add_shared_handler(interrupt_num, (irq_handler_t) isrRoutine, prio);
 #elif defined(CYARG_FEATURE_TEST_SYSTEM)
-    tsAddInterruptHandler(interrupt_num, (void *) isrRoutine, prio);
+    tsAddInterruptHandler(interrupt_num, (void *) isrRoutine, (uint32_t)prio);
 #else
     #error "No IRQ handler implementation for this build."
 #endif
@@ -127,6 +127,9 @@ bool clockNative(ObjRoutine* routine, int argCount) {
         push(routine, SIZE_T_UI_VAL(clock() / CLOCKS_PER_SEC));
     } else {
         size_t mul, div;
+        // Depending on the build environment one of the following clauses will emit a “Code will never be executed” warning
+        // Normally one would use “#if CLOCKS_PER_SEC >= 1000” but the Pico build environment doesn’t define CLOCKS_PER_SEC as a macro
+        // The warning is probably better than having #ifdef COMPILER_XXX which would require updating for each new environment
         if (CLOCKS_PER_SEC >= 1000) {
             mul = 1; div = CLOCKS_PER_SEC / 1000;
         } else {

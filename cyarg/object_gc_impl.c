@@ -112,12 +112,7 @@ void blackenObject(Obj* object) {
             markObject((Obj*)container->storage);
             break;
         }
-        case OBJ_UNOWNED_PACKEDCONTAINER: {
-            ObjPackedContainer* container = (ObjPackedContainer *)object;
-            markValue(container->destination);
-            break;
-        }
-
+        case OBJ_UNOWNED_PACKEDCONTAINER: break;
         case OBJ_NATIVE: break;
         case OBJ_BUILTIN: break;
         case OBJ_CHANNELCONTAINER: {
@@ -356,6 +351,7 @@ void blackenObject(Obj* object) {
         }
         case OBJ_SCANNER: markScanner((ObjScanner*)object); break;
         case OBJ_PARSER: markParser((ObjParser*)object); break;
+        default: EXIT_UNLESS(!"Corrupt Obj.type");
     }
 }
 
