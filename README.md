@@ -1,6 +1,6 @@
 # yarg-lang
 
-Yarg-Lang is a project to experiment with a dynamic language targetting microcontrollers. It has not yet made a release suitable for wide use. Additional documentation in [docs/](docs/) and on the [wiki][wiki].
+Yarg-Lang is a project to experiment with a dynamic language targetting microcontrollers. It has not yet made a release suitable for wide use.
 
 Yarg aims to be a dedicated language for Microcontroller firmware development. It offers:
 
@@ -38,8 +38,8 @@ Contribution guidelines are in the docs directory: [CONTRIBUTING.md][contrib]
 | `tools/` | Miscellaneous tools |
 | `vscode-yarg/` | A VS Code Language Extension for Yarg |
 | `yarg/specimen/` | Samples of Yarg |
-| `yarg/specimen/conway-life-display` | A Yarg implemention of: [jhmcaleely:conway-life-display][conway] |
-| `external/` | dependecies hosted as git submodules. Notably includes [littlefs-project:littlefs][lfs] |
+| `yarg/specimen/conway-life-display` |
+| `external/` | dependecies hosted as git submodules. |
 
 ## Samples
 
@@ -147,13 +147,3 @@ while (true) {
     gpio_put(led_io, state)
 }
 ```
-
-## Name
-
-[Cornish Yarg](https://en.wikipedia.org/wiki/Cornish_Yarg) is a cheese I enjoy.
-
-[wiki]: https://github.com/yarg-lang/yarg-lang/wiki
-[conway]: https://github.com/jhmcaleely/conway-life-display
-[lfs]: https://github.com/littlefs-project/littlefs
-[rel]: https://github.com/yarg-lang/yarg-lang/releases
-[contrib]: docs/CONTRIBUTING.md
