@@ -19,13 +19,17 @@
 Host vmHost;
 
 void reportErrors(Value errors) {
-    assert(IS_UNIFORMARRAY(errors));
+    if (IS_NIL(errors)) {
+        fprintf(stderr, "Error NIL\n");
+    } else {
+        assert(IS_UNIFORMARRAY(errors));
 
-    size_t cardinality = arrayCardinality(errors);
-    for (size_t i = 0; i < cardinality; i++) {
-        Value error = arrayElement(errors, i);
-        fprintf(stderr, "%s\n", AS_CSTRING(error));
-        vm_value_owned(&error);
+        size_t cardinality = arrayCardinality(errors);
+        for (size_t i = 0; i < cardinality; i++) {
+            Value error = arrayElement(errors, i);
+            fprintf(stderr, "%s\n", AS_CSTRING(error));
+            vm_value_owned(&error);
+        }
     }
 }
 

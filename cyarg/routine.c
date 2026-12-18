@@ -269,12 +269,14 @@ void yieldFromRoutine(ObjRoutine* routine) {
 static void closeUpvalues(ObjRoutine* routine, size_t last) {
     RS_ENTRY;
     TR_ENTRY;
+    gc_lock();
     while (routine->openUpvalues != NULL && routine->openUpvalues->stackOffset >= last) {
         ObjUpvalue* upvalue = routine->openUpvalues;
         upvalue->closed = *upvalue->contents;
         upvalue->contents = &upvalue->closed;
         routine->openUpvalues = upvalue->next;
     }
+    gc_unlock();
     TR_EXIT(0);
     RS_EXIT(0);
 }
@@ -283,7 +285,7 @@ void op_close_upvalues(ObjRoutine* routine) {
     RS_ENTRY;
     TR_ENTRY;
     routineMutexEnter(routine);
-    closeUpvalues(routine, routineStackSize(routine) - 1);
+    closeUpvalues(routine, routine->stackTopIndex - 1);
     routineMutexLeave(routine);
     pop1(routine);
     TR_EXIT(0);
@@ -350,10 +352,18 @@ bool receiveFromRoutine(ObjRoutine* routine, ObjRoutine* target) {
     while (target->state == EXEC_RUNNING) {
         tight_loop_contents();
     }
-#endif    
-        
+#else
+    routineMutexEnter(routine);
+    while (routine->state == EXEC_RUNNING) {
+        routineMutexLeave(routine);
+        usleep(10000);
+        routineMutexEnter(routine);
+    }
+#endif
+    
     if (target->state == EXEC_CLOSED || target->state == EXEC_SUSPENDED) {
         Value resultValue = resultPair(NIL_VAL, target->result);
+        routineMutexLeave(routine);
         push(routine, resultValue);
         vm_value_owned(&resultValue);
         TR_EXIT(1);
@@ -361,12 +371,14 @@ bool receiveFromRoutine(ObjRoutine* routine, ObjRoutine* target) {
         return true;
     } else if (target->state == EXEC_ERROR) {
         Value resultValue = resultPair(target->error, NIL_VAL);
+        routineMutexLeave(routine);
         push(routine, resultValue);
         vm_value_owned(&resultValue);
         TR_EXIT(1);
         RS_EXIT(1);
         return true;
     } else {
+        routineMutexLeave(routine);
         TR_EXIT(0);
         RS_EXIT(0);
         return false;
@@ -503,7 +515,10 @@ int routineArity(const ObjRoutine* routine) {
 }
 
 size_t routineStackSize(const ObjRoutine* routine) {
-    return routine->stackTopIndex;
+    routineMutexEnter(routine);
+    size_t sti = routine->stackTopIndex;
+    routineMutexLeave(routine);
+    return sti;
 }
 
 bool routineStackOverflow(ObjRoutine* routine) {
@@ -562,13 +577,10 @@ static ValueCell* slot(ObjRoutine* routine, size_t index) {
     return &routine->stackSlices[sliceIndex]->elements[index % SLICE_MAX];
 }
 
-void push(ObjRoutine* routine, Value value) {
-    RS_ENTRY;
-    TR_ENTRY;
+static void pushUnlocked(ObjRoutine* routine, Value value) {
     bool addStack = false;
     bool overflow;
-    routineMutexEnter(routine);
-    ValueCell* nextSlot = slot(routine, routineStackSize(routine));
+    ValueCell* nextSlot = slot(routine, routine->stackTopIndex);
 
     nextSlot->value = value;
     nextSlot->cellType = NULL;
@@ -580,7 +592,6 @@ void push(ObjRoutine* routine, Value value) {
     } else {
         overflow = false;
     }
-    routineMutexLeave(routine);
 
     if (overflow) {
         runtimeError(routine, "Fixed Value stack size exceeded.");
@@ -594,18 +605,15 @@ void push(ObjRoutine* routine, Value value) {
         newSlice = ALLOCATE_OBJ(ObjStackSlice, OBJ_STACKSLICE);
 
         bool grow = false;
-        routineMutexEnter(routine);
         DynamicObjArray* array = &routine->additionalSlicesArray;
         grow = array->objectCapacity < array->objectCount + 1;
         newCapacity = GROW_CAPACITY(array->objectCapacity);
-        routineMutexLeave(routine);
 
         if (grow) {
             newObjArray = vm_allocate(newCapacity * sizeof (Obj *));
         }
     }
 
-    routineMutexEnter(routine);
     if (newObjArray != 0) {
         enlargeDynamicObjArray(&routine->additionalSlicesArray, newObjArray, newCapacity);
     }
@@ -614,7 +622,6 @@ void push(ObjRoutine* routine, Value value) {
     } else {
         overflow = false;
     }
-    routineMutexLeave(routine);
 
     if (overflow) {
         runtimeError(routine, "Value stack size exceeded.");
@@ -624,7 +631,14 @@ void push(ObjRoutine* routine, Value value) {
     if (addStack) {
         vm_object_owned(&newSlice->obj);
     }
+}
 
+void push(ObjRoutine* routine, Value value) {
+    RS_ENTRY;
+    TR_ENTRY;
+    routineMutexEnter(routine);
+    pushUnlocked(routine, value);
+    routineMutexLeave(routine);
     TR_EXIT(0);
     RS_EXIT(1);
 }
@@ -632,9 +646,11 @@ void push(ObjRoutine* routine, Value value) {
 void pushTyped(ObjRoutine* routine, Value value, Value type) {
     RS_ENTRY;
     TR_ENTRY;
-    push(routine, value);
+    routineMutexEnter(routine);
+    pushUnlocked(routine, value);
     ValueCell* top = peekCell(routine, 0);
     top->cellType = IS_NIL(type) ? NULL : AS_YARGTYPE(type);
+    routineMutexLeave(routine);
     TR_EXIT(0);
     RS_EXIT(1);
 }
@@ -864,10 +880,10 @@ static void traceValueStack(ObjRoutine* routine) {
             if (slot >= stackSize) break;
             ValueCell* cell = peekCell(routine, (int)(stackSize - 1 - slot));
 
-            char value_description[VALUEFIELD_WIDTH];
+            char value_description[VALUEFIELD_WIDTH];value_description[0]=0;
             snprintValueDescription(value_description, VALUEFIELD_WIDTH, cell->value);
 
-            char type_description[TYPEFIELD_WIDTH];
+            char type_description[TYPEFIELD_WIDTH];type_description[0]=0;
             snprintTypeDescription(type_description, TYPEFIELD_WIDTH, cell->cellType);
 
             printf("[%s|%s]", value_description, type_description);

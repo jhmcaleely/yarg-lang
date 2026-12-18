@@ -7,13 +7,15 @@
 
 #include "testSystem.h"
 
-#include "../common.h"
 #include "testIntrinsics.h"
 #include "../object.h"
 #include "../memory.h"
 #include "../object_gc.h"
+#include "../packed_containers.h"
+#include "../yargobject.h"
 
 #include <pthread.h>
+#include <semaphore.h>
 #include <stdbool.h>
 #include <assert.h>
 #include <stdarg.h>
@@ -21,6 +23,7 @@
 #include <string.h>
 #include <unistd.h>
 #include <stdlib.h>
+#include <errno.h>
 
 enum TsExpectedType
 {
@@ -51,56 +54,68 @@ typedef struct TsMemory {
     pthread_mutex_t mutex_;
 } TsMemory;
 
-typedef struct TsScheduledInterrupts {
+typedef struct TsLog {
     int n_;
     int e_;
-    uint32_t *i_;
-    pthread_mutex_t mutex_;
-} TsScheduledInterrupts;
+    char **i_;
+} TsLog;
 
-typedef struct TsInterruptHandlers {
-    int n_;
-    int e_;
-    struct TsInterruptHandler {
-        pthread_t t_;
-        uint32_t id_;
-        void (*isr_)(void);
-        enum State {
-            Installing,
-            Waiting,
-            Go,
-            Running,
-            Die,
-            Dead
-        } state_;
-    } *i_;
-    pthread_mutex_t itemsMutex_;
+typedef struct TsHandler {
+    uint8_t queuePriority_; // highest first
+    void (*isr_)(void); // handlers may share an isr_ but not if they share the interruptNumber_ // todo assert on installation
+    uint8_t interruptNumber_; // handlers may share an interruptNumber_ but not with a handler in another TsInterruptThread // todo assert on installation
+    int ready_;
+    int immediate_;
+    struct TsHandler *next_;
+} TsHandler;
 
-    pthread_mutex_t *triggerOrDoneMutex_;
-    pthread_cond_t triggerInterrupts_; // test-system sets handlers running
-    pthread_cond_t doneInterrupts_; // last running handler completes, handler is created or handler is killed
-    int numWaiting_; // protected by triggerOrDoneMutex_
-} TsInterruptHandlers;
+typedef struct TsInterruptThread {
+    pthread_mutex_t mutex_; // protects everything in TsInterruptThread including interrupts_ and interrupts_.handlers_
+    pthread_t t_;
+    sem_t *s_;
+    enum TsitState {
+        TsitInstalling,
+        TsitIdle,
+        TsitReady,
+        TsitRunningSync,
+        TsitRunning1,
+        TsitKilled,
+        TsitDead
+    } state_;
+    TsHandler *handlers_; // linked list in priority order
+} TsInterruptThread;
+
+typedef struct TsInterruptThreads {
+//    pthread_mutex_t smutex_; // protects numWaiting_ and threads_
+    TsInterruptThread t_[4]; // one for each priority 0 is lowest, 3 is highest
+} TsInterruptThreads;
 
 typedef struct TestSystem
 {
+    int mainAndSecondaryPri_;
+
+    sem_t *mainSync_;
+    sem_t *secondarySync_; // todo TBI
+
+    pthread_t mainThread;
+    pthread_t secondaryThread; // todo TBI
+
     TsExpected expected_;
     TsMemory memory_;
-    TsInterruptHandlers handlers_;
-    TsScheduledInterrupts scheduled_;
+    TsInterruptThreads interruptThreads_;
 
     pthread_mutex_t logMutex_;
     TsLog log_;
 } TestSystem;
 
-static void *simulateInterrupt(void *); // thread entry
+static void *simulateInterruptPriority(void *); // thread entry
 
 static TestSystem *self(void);
 static void extend(void *, size_t); // ensure appropriate mutex is held
 
 static size_t sRead(size_t address);
 static void sWrite(size_t address, size_t value);
-static void addInterruptHandler(uint32_t intId, void (*address)(void));
+static void addInterruptHandler(uint32_t intId, void (*address)(void), uint32_t priority);
 static void removeInterruptHandler(uint32_t intId, void (*address)(void));
 static void tslog(char const *, ...);
 static int triggerPendingInterrupts(void);
@@ -194,16 +209,42 @@ TestSystem *self(void)
     if (firstTime)
     {
         firstTime = false;
-        EXIT_UNLESS(pthread_cond_init(&ts.handlers_.triggerInterrupts_, 0) == 0);
-        EXIT_UNLESS(pthread_cond_init(&ts.handlers_.doneInterrupts_, 0) == 0);
-        EXIT_UNLESS(pthread_mutex_init(&ts.expected_.mutex_, 0) == 0);
-        EXIT_UNLESS(pthread_mutex_init(&ts.memory_.mutex_, 0) == 0);
-        EXIT_UNLESS(pthread_mutex_init(&ts.scheduled_.mutex_, 0) == 0);
-        EXIT_UNLESS(pthread_mutex_init(&ts.handlers_.itemsMutex_, 0) == 0);
-//        pthread_mutex_init(&ts.handlers_.triggerOrDoneMutex_, 0);
 
-        ts.handlers_.triggerOrDoneMutex_ = &ts.handlers_.itemsMutex_;
-        EXIT_UNLESS(pthread_mutex_init(&ts.logMutex_, 0) == 0);
+        int minp = sched_get_priority_min(SCHED_FIFO);
+        ts.mainAndSecondaryPri_ = minp;
+
+        struct sched_param sp;
+        int policy;
+        ts.mainThread = pthread_self();
+        assert(pthread_getschedparam(ts.mainThread, &policy, &sp) == 0);
+        sp.sched_priority = minp;
+        assert(pthread_setschedparam(ts.mainThread, SCHED_FIFO, &sp) == 0);
+
+        assert(pthread_mutex_init(&ts.expected_.mutex_, 0) == 0);
+        assert(pthread_mutex_init(&ts.memory_.mutex_, 0) == 0);
+//        assert(pthread_mutex_init(&ts.interruptThreads_.mutex_, 0) == 0);
+
+        (void)sem_unlink("/yargmainsync");
+        ts.mainSync_ = sem_open("/yargmainsync", O_CREAT | O_EXCL, S_IRUSR | S_IWUSR, 0);
+        assert(ts.mainSync_ != SEM_FAILED);
+        (void)sem_unlink("/yargsecondarysync");
+        ts.secondarySync_ = sem_open("/yargsecondarysync", O_CREAT | O_EXCL, S_IRUSR | S_IWUSR, 0);
+        assert(ts.secondarySync_ != SEM_FAILED);
+
+        for (int i = 0; i< 4; i++)
+        {
+            TsInterruptThread *t = &ts.interruptThreads_.t_[i];
+
+            assert(pthread_mutex_init(&t->mutex_, 0) == 0);
+            char name[9];
+            snprintf(name, 9, "/yargit%d", i);
+            (void)sem_unlink(name);
+            t->s_ = sem_open(name, O_CREAT | O_EXCL, S_IRUSR | S_IWUSR, 0);
+            assert(t->s_ != SEM_FAILED);
+            assert(pthread_create(&t->t_, 0, simulateInterruptPriority, (void*)(uintptr_t)i) == 0);
+            assert(sem_post(t->s_) == 0); // set t->state to Idle
+        }
+        assert(pthread_mutex_init(&ts.logMutex_, 0) == 0);
     }
     return (TestSystem *)&ts;
 }
@@ -211,6 +252,60 @@ TestSystem *self(void)
 // use on VM shutdown, to account for all memory allocated in the VM.
 void ts_end_session(void) {
     TestSystem *ts = self();
+
+    int eee;
+    do
+    {
+        eee = sem_trywait(ts->mainSync_);
+        assert(eee == -1);
+    } while (eee != -1);
+
+    TsInterruptThreads *tsi = &ts->interruptThreads_;
+    for (int i = 4; i >= 0; i--)
+    {
+        TsInterruptThread *priorityThread = &tsi->t_[i];
+        assert(pthread_mutex_lock(&priorityThread->mutex_) == 0);
+        priorityThread->state_ = TsitKilled;
+        sem_post(priorityThread->s_);
+        assert(pthread_mutex_unlock(&priorityThread->mutex_) == 0);
+    }
+
+    assert(pthread_mutex_destroy(&ts->logMutex_) == 0);
+    assert(sem_wait(ts->mainSync_) == 0); // todo use the correct semaphore
+
+    for (int i = 0; i < 4; i++)
+    {
+        TsInterruptThread *priorityThread = &tsi->t_[i];
+        assert(pthread_mutex_lock(&priorityThread->mutex_) == 0);
+        assert(priorityThread->state_ == TsitDead);
+        assert(sem_close(priorityThread->s_) == 0);
+        assert(pthread_mutex_unlock(&priorityThread->mutex_) == 0);
+        char name[9];
+        snprintf(name, 9, "/yargit%d", i);
+        assert(sem_unlink(name) == 0);
+        assert(pthread_mutex_destroy(&priorityThread->mutex_) == 0);
+        (void)pthread_join(priorityThread->t_, 0);
+    }
+
+    assert(sem_close(ts->mainSync_) == 0);
+    assert(sem_close(ts->secondarySync_) == 0);
+    assert(sem_unlink("/yargmainsync") == 0);
+    assert(sem_unlink("/yargsecondarysync") == 0);
+
+    assert(pthread_mutex_destroy(&ts->expected_.mutex_) == 0);
+    assert(pthread_mutex_destroy(&ts->memory_.mutex_) == 0);
+//    assert(pthread_mutex_destroy(&ts->interruptThreads_.mutex_) == 0);
+
+    for (int i = 0; i < 4; i++)
+    {
+        TsInterruptThread *priorityThread = &tsi->t_[i];
+        for (TsHandler *h = priorityThread->handlers_; h != 0;)
+        {
+            TsHandler *next = h->next_;
+            vm_free(h);
+            h = next;
+        }
+    }
 
     for (size_t i = 0; i < ts->log_.n_; i++)
     {
@@ -220,8 +315,6 @@ void ts_end_session(void) {
 
     vm_free(ts->expected_.i_);
     vm_free(ts->memory_.i_);
-    vm_free(ts->handlers_.i_);
-    vm_free(ts->scheduled_.i_);
 }
 
 size_t tsRead(size_t address)
@@ -234,9 +327,9 @@ void tsWrite(size_t address, size_t value)
     sWrite(address, value);
 }
 
-void tsAddInterruptHandler(uint32_t intId, void (*address)(void))
+void tsAddInterruptHandler(uint32_t intId, void (*address)(void), uint32_t priority)
 {
-    addInterruptHandler(intId, address);
+    addInterruptHandler(intId, address, priority);
 }
 
 void tsRemoveInterruptHandler(uint32_t intId, void (*address)(void))
@@ -244,88 +337,149 @@ void tsRemoveInterruptHandler(uint32_t intId, void (*address)(void))
     removeInterruptHandler(intId, address);
 }
 
-void *simulateInterrupt(void *indexAsP) // thread entry
+static void *runCore(void *entryV) // thread entry
 {
-    uint32_t index = (uint32_t)(uintptr_t)indexAsP;
+    void (*entry)(void);
+    entry = entryV;
+
+    TestSystem *ts = self();
+    pthread_setname_np("secondCore");
+
+    struct sched_param sp;
+    int policy = SCHED_FIFO;
+    assert(pthread_getschedparam(pthread_self(), &policy, &sp) == 0);
+    sp.sched_priority = ts->mainAndSecondaryPri_;
+    assert(pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp) == 0);
+    policy = SCHED_FIFO;
+    assert(pthread_getschedparam(pthread_self(), &policy, &sp) == 0);
+    assert(policy == SCHED_FIFO);
+    assert(sp.sched_priority == ts->mainAndSecondaryPri_);
+    assert(sp.sched_priority <= sched_get_priority_max(SCHED_FIFO));
+
+    entry();
+    return 0;
+}
+
+void tsAddCore(void entry(void))
+{
     TestSystem *ts = self();
 
-    uint32_t id = UINT32_MAX;
-    {
-        EXIT_UNLESS(pthread_mutex_lock(&ts->handlers_.itemsMutex_) == 0);
-        id = ts->handlers_.i_[index].id_;
+    struct sched_param sp;
+    int policy;
+    assert(pthread_getschedparam(ts->mainThread, &policy, &sp) == 0);
+    assert(policy == SCHED_FIFO);
+    sp.sched_priority = ts->mainAndSecondaryPri_;
 
-        assert(ts->handlers_.i_[index].state_ == Installing);
+    assert(pthread_create(&ts->secondaryThread, 0, runCore, entry) == 0);
+}
 
-        ts->handlers_.i_[index].state_ = Waiting;
-        EXIT_UNLESS(pthread_mutex_unlock(&ts->handlers_.itemsMutex_) == 0);
-    }
+void *simulateInterruptPriority(void *interruptThreadV) // thread entry
+{
+    TestSystem *ts = self();
+    int i = (int)(uintptr_t)interruptThreadV;
+    TsInterruptThread *priorityThread = &ts->interruptThreads_.t_[i];
+    char name[9];
+    snprintf(name, 9, "/yargit%d", i);
+    (void)pthread_setname_np(name);
+
+    struct sched_param sp;
+    int policy = SCHED_FIFO;
+    assert(pthread_getschedparam(pthread_self(), &policy, &sp) == 0);
+    sp.sched_priority = ts->mainAndSecondaryPri_ + i + 1;
+    assert(pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp) == 0);
+    policy = SCHED_FIFO;
+    assert(pthread_getschedparam(pthread_self(), &policy, &sp) == 0);
+    assert(policy == SCHED_FIFO);
+    assert(sp.sched_priority == ts->mainAndSecondaryPri_ + i + 1);
+    assert(sp.sched_priority <= sched_get_priority_max(SCHED_FIFO));
 
     while (1)
     {
-        enum State s;
+        assert(sem_wait(priorityThread->s_) == 0);
+        assert(pthread_mutex_lock(&priorityThread->mutex_) == 0);
+        switch (priorityThread->state_)
         {
-            EXIT_UNLESS(pthread_mutex_lock(&ts->handlers_.itemsMutex_) == 0);
-            s = ts->handlers_.i_[index].state_;
-            EXIT_UNLESS(pthread_mutex_unlock(&ts->handlers_.itemsMutex_) == 0);
-        }
-        {
-            EXIT_UNLESS(pthread_mutex_lock(ts->handlers_.triggerOrDoneMutex_) == 0);
-            ts->handlers_.numWaiting_++;
-            EXIT_UNLESS(pthread_cond_signal(&ts->handlers_.doneInterrupts_) == 0);
-            EXIT_UNLESS(pthread_mutex_unlock(ts->handlers_.triggerOrDoneMutex_) == 0);
-        }
-        if (s == Dead)
-        {
+        case TsitInstalling:
+            priorityThread->state_ = TsitIdle;
+            assert(pthread_mutex_unlock(&priorityThread->mutex_) == 0);
+            continue;
+        case TsitIdle:
+            assert(pthread_mutex_unlock(&priorityThread->mutex_) == 0);
+            continue;
+        case TsitReady:
+            assert(!"unexpected sem_post() in TsitReady");
+            assert(pthread_mutex_unlock(&priorityThread->mutex_) == 0);
+            continue;
+        case TsitRunning1:
+            // execute all handlers in priority order for the triggered interrupt
+            break;
+        case TsitRunningSync:
+            // execute all handlers in priority order for each triggered interrupt
+            break;
+        case TsitKilled:
+            priorityThread->state_ = TsitDead;
+            if (i == 0)
+                assert(sem_post(ts->mainSync_) == 0); // todo use the correct semaphore
+            assert(pthread_mutex_unlock(&priorityThread->mutex_) == 0);
+            return 0;
+        case TsitDead:
+            assert(!"unexpected sem_post() in TsitDead");
             return 0;
         }
 
+        int numberOfHandlersRun = 0;
+        while (1)
         {
-            EXIT_UNLESS(pthread_mutex_lock(ts->handlers_.triggerOrDoneMutex_) == 0);
-            int e = 0;
-            while (ts->handlers_.i_[index].state_ == Waiting)
+            TsHandler *h;
+            for (h = priorityThread->handlers_; h != 0; h = h->next_)
             {
-                e = pthread_cond_wait(&ts->handlers_.triggerInterrupts_, ts->handlers_.triggerOrDoneMutex_); // unlocks then locks triggerOrDoneMutex_
+                bool ready = h->ready_ > 0 && priorityThread->state_ == TsitRunningSync || h->immediate_ > 0;
+                if (ready)
+                {
+                    break;
+                }
             }
-            assert(e == 0);
-            EXIT_UNLESS(pthread_mutex_unlock(ts->handlers_.triggerOrDoneMutex_) == 0);
-        }
-        void (*theIsr)() = 0;
-        {
-            EXIT_UNLESS(pthread_mutex_lock(&ts->handlers_.itemsMutex_) == 0);
-            s = ts->handlers_.i_[index].state_;
-            if (s == Die)
+            if (h == 0)
             {
-                s = ts->handlers_.i_[index].state_ = Dead;
-            }
-            else if (s == Go)
-            {
-                s = ts->handlers_.i_[index].state_ = Running;
-                theIsr = ts->handlers_.i_[index].isr_;
+                break;
             }
             else
             {
-                assert(s == Waiting);
+                numberOfHandlersRun++;
+                assert(h->ready_ + h->immediate_ > 0);
+                assert(pthread_mutex_unlock(&priorityThread->mutex_) == 0);
+                h->isr_();
+                assert(pthread_mutex_lock(&priorityThread->mutex_) == 0);
+                if (h->immediate_ > 0)
+                {
+                    h->immediate_--;
+                }
+                else
+                {
+                    assert(priorityThread->state_ == TsitRunningSync);
+                    h->ready_--;
+                }
+                assert(h->ready_ >= 0 && h->immediate_ >= 0);
             }
-            EXIT_UNLESS(pthread_mutex_unlock(&ts->handlers_.itemsMutex_) == 0);
         }
-        if (s != Running) continue;
-
-        if (theIsr != 0)
+        if (priorityThread->state_ == TsitRunningSync)
         {
-            usleep(10000l * (rand() % 11));
-            TR_ENTRY;
-            (*theIsr)();
-            TR_EXIT(0);
+            // kick off lower priority thread
+            if (i > 0)
+            {
+                TsInterruptThread *nextThread = &ts->interruptThreads_.t_[i - 1];
+                assert(pthread_mutex_lock(&nextThread->mutex_) == 0);
+                nextThread->state_ = TsitRunningSync;
+                assert(sem_post(nextThread->s_) == 0);
+                assert(pthread_mutex_unlock(&nextThread->mutex_) == 0);
+            }
+            else
+            {
+                assert(sem_post(ts->mainSync_) == 0); // todo use the correct semaphore
+            }
         }
-        else
-        {
-            tslog("missing irq_add_shared_handler(%u, , );", id);
-        }
-        {
-            EXIT_UNLESS(pthread_mutex_lock(&ts->handlers_.itemsMutex_) == 0);
-            ts->handlers_.i_[index].state_ = Waiting;
-            EXIT_UNLESS(pthread_mutex_unlock(&ts->handlers_.itemsMutex_) == 0);
-        }
+        priorityThread->state_ = TsitIdle;
+        assert(pthread_mutex_unlock(&priorityThread->mutex_) == 0);
     }
 }
 
@@ -406,8 +560,26 @@ size_t sRead(size_t address)
     }
     else
     {
-        tslog("missing poke/test_set 0x%06x", address);
-        valueWrittenOrSet = 0xa5a5a5u;
+        if (address == 0xd0000000)
+        {
+            if (pthread_self() == ts->mainThread)
+            {
+                valueWrittenOrSet = 1;
+            }
+            else if (pthread_self() == ts->secondaryThread)
+            {
+                valueWrittenOrSet = 2;
+            }
+            else
+            {
+                valueWrittenOrSet = 11; // does it matter what cpu scheduled it? // todo maybe yes
+            }
+        }
+        else
+        {
+            tslog("missing poke/test_set 0x%06x", address);
+            valueWrittenOrSet = 0xa5a5a5u;
+        }
     }
     return valueWrittenOrSet;
 }
@@ -485,78 +657,98 @@ void sWrite(size_t address, size_t value)
     }
 }
 
-void addInterruptHandler(uint32_t intId, void (*address)(void))
+void addInterruptHandler(uint32_t intId, void (*address)(void), uint32_t priority)
 {
     TestSystem *ts = self();
 
-    struct TsInterruptHandler *newHandler = 0;
+    for (TsInterruptThread *priorityThread = ts->interruptThreads_.t_; priorityThread < &ts->interruptThreads_.t_[4]; priorityThread++)
     {
-        EXIT_UNLESS(pthread_mutex_lock(&ts->handlers_.itemsMutex_) == 0);
-        for (int i = 0; i < ts->handlers_.n_; i++)
+        for (TsHandler *h = priorityThread->handlers_; h != 0; h = h->next_)
         {
-            if (ts->handlers_.i_[i].id_ == intId && ts->handlers_.i_[i].isr_ == address)
+            if (h->isr_ == address && h->interruptNumber_ == intId)
             {
-                newHandler = &ts->handlers_.i_[i];
-                break;
+                tslog("missing irq_remove_handler(%u, );", intId);
+                return;
             }
         }
-        if (newHandler == 0)
+    }
+
+    uint8_t threadPriority = (uint8_t)(priority >> 8u);
+    assert(threadPriority < 4u);
+    uint8_t handlerPriority = (uint8_t)(priority & 0xffu);
+
+    TsHandler *newHandler = vm_allocate(sizeof (TsHandler));
+    newHandler->queuePriority_ = handlerPriority;
+    newHandler->isr_ = address;
+    newHandler->interruptNumber_ = intId;
+    newHandler->ready_ = 0;
+    newHandler->immediate_ = 0;
+    newHandler->next_ = 0;
+
+    TsInterruptThread *priorityThread = &ts->interruptThreads_.t_[threadPriority];
+    assert(pthread_mutex_lock(&priorityThread->mutex_) == 0);
+    if (priorityThread->handlers_ == 0) {
+        priorityThread->handlers_ = newHandler;
+    } else {
+        TsHandler *h, *p = 0;
+        for (h = priorityThread->handlers_; h != 0; h = h->next_)
         {
-            extend(&ts->handlers_, sizeof ts->handlers_.i_[0]);
-            newHandler = &ts->handlers_.i_[ts->handlers_.n_++];
-            newHandler->id_ = intId;
-            newHandler->isr_ = address;
-            newHandler->state_ = Installing;
-            EXIT_UNLESS(pthread_create(&newHandler->t_, 0, simulateInterrupt, (void *)(uintptr_t)(ts->handlers_.n_ - 1)) == 0);
+            if (h->queuePriority_ < handlerPriority)
+            {
+                newHandler->next_ = h;
+                if (p == 0)
+                {
+                    priorityThread->handlers_ = newHandler;
+                }
+                else
+                {
+                    p->next_ = newHandler;
+                }
+                newHandler->interruptNumber_ = intId;
+                newHandler->isr_ = address;
+                break;
+            }
+            p = h;
         }
-        EXIT_UNLESS(pthread_mutex_unlock(&ts->handlers_.itemsMutex_) == 0);
     }
-    if (newHandler != 0)
-    {
-        EXIT_UNLESS(pthread_mutex_lock(ts->handlers_.triggerOrDoneMutex_) == 0);
-        int e = 0;
-        while (newHandler->state_ == Installing)
-        {
-            e = pthread_cond_wait(&ts->handlers_.doneInterrupts_, ts->handlers_.triggerOrDoneMutex_); // unlocks (allows all triggered handlers to run) then locks triggerOrDoneMutex_
-        }
-        assert(e == 0);
-        EXIT_UNLESS(pthread_mutex_unlock(ts->handlers_.triggerOrDoneMutex_) == 0);
-    }
-    else
-    {
-        tslog("missing irq_remove_handler(%u, );", intId);
-    }
+    assert(pthread_mutex_unlock(&priorityThread->mutex_) == 0);
 }
 
 void removeInterruptHandler(uint32_t intId, void (*address)(void))
 {
     TestSystem *ts = self();
 
-    bool added = false;
+    TsHandler **foundPp, *found = 0;
+    TsInterruptThread *foundPriorityThread;
+    for (TsInterruptThread *priorityThread = ts->interruptThreads_.t_; priorityThread < &ts->interruptThreads_.t_[4]; priorityThread++)
     {
-        EXIT_UNLESS(pthread_mutex_unlock(&ts->handlers_.itemsMutex_) == 0);
-        int i = 0;
-        for (; i < ts->handlers_.n_; i++)
+        assert(pthread_mutex_lock(&priorityThread->mutex_) == 0);
+        TsHandler **pp = &priorityThread->handlers_;
+        bool foundOnThisPriorityQ = false;
+        for (TsHandler *h = priorityThread->handlers_; h != 0; h = h->next_)
         {
-            if (ts->handlers_.i_[i].id_ == intId && ts->handlers_.i_[i].isr_ == address)
+            if (h->isr_ == address && h->interruptNumber_ == intId)
             {
-                added = true;
-                break;
+                assert(found == 0);
+                found = h;
+                foundPp = pp;
+                foundPriorityThread = priorityThread;
+                foundOnThisPriorityQ = true;
             }
+            pp = &h->next_;
         }
-        if (added)
-        {
-            for (i++; i < ts->expected_.n_; i++)
-            {
-                ts->handlers_.i_[i - 1] = ts->handlers_.i_[i];
-            }
-            ts->handlers_.n_--;
-        }
-        EXIT_UNLESS(pthread_mutex_unlock(&ts->handlers_.itemsMutex_) == 0);
+        if (!foundOnThisPriorityQ)
+            assert(pthread_mutex_unlock(&priorityThread->mutex_) == 0);
     }
-    if (!added)
+    if (found == 0)
     {
         tslog("missing irq_add_shared_handler(%u, , );", intId);
+    }
+    else
+    {
+        *foundPp = found->next_;
+        assert(pthread_mutex_unlock(&foundPriorityThread->mutex_) == 0);
+        vm_free(found);
     }
 }
 
@@ -584,85 +776,21 @@ void tslog(char const *s, ...)
 }
 
 // test code interface
-int triggerPendingInterrupts()
-{
-    TestSystem *ts = self();
-
-    int numberHandlersReadyToGo = 0;
-    bool done = false;
-    while (1)
-    {
-        uint32_t id;
-        {
-            EXIT_UNLESS(pthread_mutex_lock(&ts->scheduled_.mutex_) == 0);
-            done = ts->scheduled_.n_ == 0;
-            if (done)
-            {
-                EXIT_UNLESS(pthread_mutex_unlock(&ts->scheduled_.mutex_) == 0);
-                break;
-            }
-            id = ts->scheduled_.i_[0];
-            for (int i = 1; i < ts->scheduled_.n_; i++)
-            {
-                ts->scheduled_.i_[i - 1] = ts->scheduled_.i_[i];
-            }
-            ts->scheduled_.n_--;
-            EXIT_UNLESS(pthread_mutex_unlock(&ts->scheduled_.mutex_) == 0);
-        }
-        {
-            EXIT_UNLESS(pthread_mutex_lock(&ts->handlers_.itemsMutex_) == 0);
-            for (int i = 0; i < ts->handlers_.n_; i++)
-            {
-                if (ts->handlers_.i_[i].id_ == id)
-                {
-                    if (ts->handlers_.i_[i].state_ == Waiting)
-                    {
-                        ts->handlers_.i_[i].state_ = Go;
-                        numberHandlersReadyToGo++;
-                    }
-                }
-            }
-            EXIT_UNLESS(pthread_mutex_unlock(&ts->handlers_.itemsMutex_) == 0);
-        }
-    }
-
-    if (numberHandlersReadyToGo > 0)
-    {
-        {
-            EXIT_UNLESS(pthread_mutex_lock(ts->handlers_.triggerOrDoneMutex_) == 0);
-            assert(ts->handlers_.numWaiting_ <= ts->handlers_.n_);
-            EXIT_UNLESS(numberHandlersReadyToGo <= ts->handlers_.numWaiting_);
-            ts->handlers_.numWaiting_ -= numberHandlersReadyToGo;
-            EXIT_UNLESS(pthread_cond_broadcast(&ts->handlers_.triggerInterrupts_) == 0);
-            EXIT_UNLESS(pthread_mutex_unlock(ts->handlers_.triggerOrDoneMutex_) == 0);
-        }
-    }
-    return numberHandlersReadyToGo;
-}
-
-TsLog *testIntrinsicsSync(void)
+void testIntrinsicsSync(Value *result)
 {
     TR_ENTRY;
     TestSystem *ts = self();
 
     printf("Waiting for interrupts to be simulated - ");
     // trigger interrupts and wait until all are handled
-    int numberOfHandlersTriggered = triggerPendingInterrupts();
-    while (numberOfHandlersTriggered) {
-            {
-                EXIT_UNLESS(pthread_mutex_lock(ts->handlers_.triggerOrDoneMutex_) == 0);
-                int e = 0;
-                assert(ts->handlers_.numWaiting_ <= ts->handlers_.n_);
-                while (ts->handlers_.numWaiting_ != ts->handlers_.n_)
-                {
-                    e = pthread_cond_wait(&ts->handlers_.doneInterrupts_, ts->handlers_.triggerOrDoneMutex_); // unlocks (allows all triggered handlers to run) then locks triggerOrDoneMutex_
-                }
-                assert(e == 0);
-                EXIT_UNLESS(pthread_mutex_unlock(ts->handlers_.triggerOrDoneMutex_) == 0);
-            }
-        numberOfHandlersTriggered = triggerPendingInterrupts();
-    }
+    TsInterruptThread *highestPriorityThread = &ts->interruptThreads_.t_[4 - 1];
+        // kick the highest priory thread - it will kick the lower ones
+    assert(pthread_mutex_lock(&highestPriorityThread->mutex_) == 0);
+    highestPriorityThread->state_ = TsitRunningSync;
+    assert(sem_post(highestPriorityThread->s_) == 0);
+    assert(pthread_mutex_unlock(&highestPriorityThread->mutex_) == 0);
 
+    assert(sem_wait(ts->mainSync_) == 0); // todo use the correct semaphore
     printf("done\n");
     TR_EXIT(0);
 
@@ -698,7 +826,27 @@ TsLog *testIntrinsicsSync(void)
         ts->expected_.n_ = 0;
         EXIT_UNLESS(pthread_mutex_unlock(&ts->expected_.mutex_) == 0);
     }
-    return &ts->log_; // log cleared by caller
+
+    EXIT_UNLESS(pthread_mutex_lock(&ts->logMutex_) == 0);
+
+    Value resultArrayVal = allocValueArray(ts->log_.n_);
+
+    for (size_t i = 0; i < ts->log_.n_; i++)
+    {
+        // log entries created with vm_(re)alloc, so we can take ownership.
+        ObjString *s = takeString(ts->log_.i_[i], (int)strlen(ts->log_.i_[i]));
+        setArrayElement(resultArrayVal, i, STRING_VAL(s));
+        vm_object_owned(&s->obj);
+        TR_EXIT(2);
+    }
+    vm_free(ts->log_.i_);
+    ts->log_.i_ = NULL;
+    ts->log_.n_ = 0;
+    ts->log_.e_ = 0;
+
+    EXIT_UNLESS(pthread_mutex_unlock(&ts->logMutex_) == 0);
+
+    *result = resultArrayVal;
 }
 
 void testIntrinsicsExpectRead(size_t address, uint32_t value)
@@ -768,26 +916,56 @@ void testIntrinsicsSetMemory(size_t address, uint32_t value)
     }
 }
 
-bool testIntrinsicsTriggerInterrupt(uint32_t intId)
+bool testIntrinsicsTriggerInterrupt(uint32_t intId, bool runImmediately)
 {
     TestSystem *ts = self();
+
+    TsInterruptThread *triggeredThread = 0;
+    for (TsInterruptThread *priorityThread = ts->interruptThreads_.t_; priorityThread < &ts->interruptThreads_.t_[4]; priorityThread++)
     {
-        EXIT_UNLESS(pthread_mutex_lock(&ts->scheduled_.mutex_) == 0);
-        extend(&ts->scheduled_, sizeof ts->scheduled_.i_[0]);
-        ts->scheduled_.i_[ts->scheduled_.n_++] = intId;
-        EXIT_UNLESS(pthread_mutex_unlock(&ts->scheduled_.mutex_) == 0);
+        EXIT_UNLESS(pthread_mutex_lock(&priorityThread->mutex_) == 0);
+        for (TsHandler *h = priorityThread->handlers_; h != 0; h = h->next_)
+        {
+            if (h->interruptNumber_ == intId)
+            {
+                assert(triggeredThread == 0 || triggeredThread == priorityThread);
+                triggeredThread = priorityThread;
+                if (runImmediately)
+                {
+                    h->immediate_++;
+                }
+                else
+                {
+                    h->ready_++;
+                }
+            }
+        }
+        EXIT_UNLESS(pthread_mutex_unlock(&priorityThread->mutex_) == 0);
+        if (triggeredThread == priorityThread && runImmediately)
+        {
+            EXIT_UNLESS(pthread_mutex_lock(&priorityThread->mutex_) == 0);
+            priorityThread->state_ = TsitRunning1;
+            EXIT_UNLESS(sem_post(priorityThread->s_) == 0);
+            EXIT_UNLESS(pthread_mutex_unlock(&priorityThread->mutex_) == 0);
+        }
+    }
+
+    if (triggeredThread == 0)
+    {
+        tslog("missing irq_add_shared_handler(%u, , );", intId);
+        return false;
     }
     return true;
 }
 
-bool testIntrinsicsTriggerInterruptNamed(char const *s)
+bool testIntrinsicsTriggerInterruptNamed(char const *s, bool runImmediately)
 {
     int i = 0;
     for (; i < sizeof lut / sizeof lut[0]; i++)
     {
         if (strcmp(lut[i].name, s) == 0)
         {
-            testIntrinsicsTriggerInterrupt(lut[i].number_);
+            testIntrinsicsTriggerInterrupt(lut[i].number_, runImmediately);
             break;
         }
     }
@@ -799,14 +977,9 @@ bool testIntrinsicsTriggerInterruptNamed(char const *s)
     return true;
 }
 
-void testIntrinsicsRunWaiting()
-{
-    (void) triggerPendingInterrupts();
-}
-
 void extend(void *collection, size_t itemSize)
 {
-    TsScheduledInterrupts *c = (TsScheduledInterrupts *)collection;
+    TsExpected *c = (TsExpected *)collection; // or TsMemory, TsLog
 
     if (c->n_ == c->e_)
     {
@@ -815,18 +988,4 @@ void extend(void *collection, size_t itemSize)
         c->i_ = newCollection;
         c->e_ = newSize;
     }
-}
-
-static void destroy(void) // never gets called - call from GC?
-{
-    TsInterruptHandlers *tsi = &self()->handlers_;
-
-    // kill
-    // wait for done
-    for (int i = 0; i < tsi->n_; i++)
-    {
-        pthread_t *th = &tsi->i_[i].t_;
-        (void) pthread_join(*th, 0); // no results
-    }
-    // todo: free all the collections
 }

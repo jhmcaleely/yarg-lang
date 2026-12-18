@@ -495,7 +495,7 @@ static Token number(ObjScanner* scanner) {
         // Consume the ".".
         advance(scanner);
 
-        while (isRadixDigit(peek(scanner), radix)) advance(scanner);
+    while (isRadixDigit(peek(scanner), radix)) advance(scanner);
     }
 
     // Look for an exponent.
@@ -508,7 +508,7 @@ static Token number(ObjScanner* scanner) {
             advance(scanner);
         }
 
-        while (isRadixDigit(peek(scanner), radix)) advance(scanner);
+    while (isRadixDigit(peek(scanner), radix)) advance(scanner);
     }
 
     return makeToken(scanner, TOKEN_NUMBER);
@@ -581,7 +581,7 @@ Token scanToken(ObjScanner* scanner) {
         return returnToken(scanner, number(scanner));
     } else {
 
-        switch (c) {
+    switch (c) {
             case '(': return makeAndReturnToken(scanner, TOKEN_LEFT_PAREN);
             case ')': return makeAndReturnToken(scanner, TOKEN_RIGHT_PAREN);
             case '{': return makeAndReturnToken(scanner, TOKEN_LEFT_BRACE);
@@ -600,26 +600,26 @@ Token scanToken(ObjScanner* scanner) {
             case '^': return makeAndReturnToken(scanner, TOKEN_CARET);
             case '%': return makeAndReturnToken(scanner, TOKEN_PERCENT);
             case ':': return makeAndReturnToken(scanner, TOKEN_COLON);
-            case '@': {
-                if (peek(scanner) == 'x' || peek(scanner) == 'X') {
+        case '@': {
+            if (peek(scanner) == 'x' || peek(scanner) == 'X') {
                     return returnToken(scanner, address(scanner));
-                } else {
+            } else {
                     return makeAndReturnToken(scanner, TOKEN_AT);
-                }
             }
-            case '!':
+        }
+        case '!':
                 return makeAndReturnToken(scanner, match(scanner, '=') ? TOKEN_BANG_EQUAL : TOKEN_BANG);
-            case '=':
+        case '=':
                 return makeAndReturnToken(scanner, match(scanner, '=') ? TOKEN_EQUAL_EQUAL : TOKEN_EQUAL);
-            case '<': {
-                switch (peek(scanner)) {
+        case '<': {
+            switch (peek(scanner)) {
                     case '<': advance(scanner); return makeAndReturnToken(scanner, TOKEN_LEFT_SHIFT);
                     case '=': advance(scanner); return makeAndReturnToken(scanner, TOKEN_LESS_EQUAL);
                     default: return makeAndReturnToken(scanner, TOKEN_LESS);
-                }
             }
-            case '>':
-            switch (peek(scanner)) {
+        }
+        case '>':
+        switch (peek(scanner)) {
                 case '>': advance(scanner); return makeAndReturnToken(scanner, TOKEN_RIGHT_SHIFT);
                 case '=': advance(scanner); return makeAndReturnToken(scanner, TOKEN_GREATER_EQUAL);
                 default: return makeAndReturnToken(scanner, TOKEN_GREATER);
@@ -627,7 +627,7 @@ Token scanToken(ObjScanner* scanner) {
             case '"': {
                 return returnToken(scanner, string(scanner));
             }
-        }
+    }
 
         return returnToken(scanner, errorToken(scanner, "Unexpected character."));
     }

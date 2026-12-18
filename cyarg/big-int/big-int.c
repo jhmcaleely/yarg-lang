@@ -773,7 +773,7 @@ char const *int_to_s(Int const *i, char *s, int n)
             if (!leading || rem.ull64_ != 0)
             {
                 *--out = ch;
-            }
+            } // todo break in else
             rem.ull64_ /= 10u;
         }
     }

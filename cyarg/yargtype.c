@@ -131,7 +131,10 @@ ObjConcreteYargType* newYargPointerType(const ObjConcreteYargType* targetType) {
     ObjConcreteYargTypePointer* p = ALLOCATE_OBJ(ObjConcreteYargTypePointer, OBJ_YARGTYPE_POINTER);
     p->core.yt = TypePointer;
 
+    gc_lock();
     p->target_type = targetType;
+    gc_unlock();
+    
     return &p->core;
 }
 

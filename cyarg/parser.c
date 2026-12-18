@@ -164,8 +164,8 @@ void errorAtCurrent(ObjParser* parser, const char* message) {
     if (parser->current.type == TOKEN_STMT_SEPARATOR) {
         error(parser, message);
     } else {
-        errorAt(parser, &parser->current, message);
-    }
+    errorAt(parser, &parser->current, message);
+}
 }
 
 bool check(ObjParser* parser, TokenType type) {
@@ -450,6 +450,8 @@ static ObjExpr* call(ObjParser* parser, bool canAssign) {
         expressionList(parser, &call->arguments);
         if (call->callee->builtin == EXPR_BUILTIN_LEN && call->arguments.objectCount != 1) {
             errorAt(parser, &parser->previous, "len expects exactly one argument.");
+            WN_EXIT(0);
+            return NULL;
         }
         WN_EXIT(1);
         return (ObjExpr*)call;
@@ -862,7 +864,7 @@ static ObjExpr* number(ObjParser* parser, bool canAssign) {
         if (state == NUMBER_ZERO || state == NUMBER_MSB) {
             char *heapChars = ALLOCATE(char, number_len + 1);
             heapChars[number - msb] = '\0';
-            memcpy(heapChars, msb, number - msb);            
+            memcpy(heapChars, msb, number - msb);
             val = newExprNumberFromCstring(parser->context, heapChars, number_len);
             vm_free(heapChars);
         } else if (state == NUMBER_DOT_AND_MSB || state == NUMBER_FRAC || state == NUMBER_EXPONENT) {

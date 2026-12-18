@@ -94,6 +94,13 @@ typedef union {
     int64_t i64;
     uintptr_t address;
     Obj* obj;
+    // the following are for debugging use
+    struct ObjString* s;
+    struct ObjFunction* f;
+    struct ObjClosure* c;
+    struct ObjRoutine* r;
+    struct ObjOwningPackedContainer* opc;
+    struct ObjPackedContainer* pc;
 } AnyValue;
 
 typedef struct ObjConcreteYargType {

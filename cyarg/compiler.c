@@ -1359,7 +1359,7 @@ static ObjFunction* endCompiler() {
     emitReturn();
     CC_EXIT(0);
     // now we change current, so CC_ENTRY/EXIT no longer work.
-    
+
     current->context = NULL;
     current->recent = NULL;
     ObjFunction* function = current->function;

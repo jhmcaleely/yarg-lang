@@ -15,6 +15,7 @@
 #define INT_DIGITS_FOR_INT32 2
 #define INT_DIGITS_FOR_INT64 4
 #define INT_DIGITS_FOR_ADDRESS 4 // target address size could be 32 or 64
+#define INT_STRLEN_FOR_INT2 12 // ceil(log10(pow(65536, 2))) + 1 (for null) + 1 for '-'
 #define INT_STRLEN_FOR_INT254 1226 // ceil(log10(pow(65536, 254))) + 1 (for null) + 1 for '-'
 
 // For the numerical parts of a decimal string representation (ie, not including a sign symbol)

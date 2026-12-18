@@ -6,19 +6,15 @@
 //
 
 #include <stdbool.h>
+#include <stdint.h>
 
-typedef struct TsLog {
-    int n_;
-    int e_;
-    char **i_;
-} TsLog;
+typedef struct Value Value;
 
-TsLog *testIntrinsicsSync(void);
+void testIntrinsicsSync(Value *);
 void testIntrinsicsExpectRead(size_t address, uint32_t value);
 void testIntrinsicsExpectReadAnyValue(size_t address);
 void testIntrinsicsExpectWrite(size_t address, uint32_t value);
 void testIntrinsicsExpectWriteAnyValue(size_t address);
 void testIntrinsicsSetMemory(size_t address, uint32_t value);
-bool testIntrinsicsTriggerInterrupt(uint32_t intId);
-bool testIntrinsicsTriggerInterruptNamed(char const *);
-void testIntrinsicsRunWaiting(void);
+bool testIntrinsicsTriggerInterrupt(uint32_t intId, bool immediately);
+bool testIntrinsicsTriggerInterruptNamed(char const *, bool immediately);

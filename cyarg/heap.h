@@ -10,16 +10,16 @@
  * No locking promises are made; this heap is not thread-safe.
  */
 
-void heap_init();
+void heap_init(void);
 
 void* heap_allocate(size_t size);
 // heap_reallocate will call heap_free if new_size is 0
 void* heap_reallocate(void* pointer, size_t new_size);
 void heap_free(void* pointer);
 
-size_t heap_bytes_allocated();
+size_t heap_bytes_allocated(void);
 
 // debug support
-bool heap_invariant();
-void heap_log_diagnostics();
+bool heap_invariant(void);
+void heap_log_diagnostics(void);
 #endif

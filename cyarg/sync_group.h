@@ -14,6 +14,6 @@ ObjString* syncGroupToString(const ObjSyncGroup* group);
 
 Value receiveSyncGroup(ObjSyncGroup* group);
 
-vm_mutex* getSyncGroupLock(ObjSyncGroup* group);
+//vm_mutex* getSyncGroupLock(ObjSyncGroup* group);
 
 #endif

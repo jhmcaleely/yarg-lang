@@ -18,7 +18,8 @@ Value peekChannel(ObjChannelContainer* channel);
 bool shareChannel(ObjChannelContainer* channel, Value data);
 
 Value collectFromChannel(ObjChannelContainer* channel);
-void joinSyncGroup(ObjChannelContainer* channel, ObjSyncGroup* group);
-void leaveSyncGroup(ObjChannelContainer* channel, ObjSyncGroup* group);
+//void joinSyncGroup(ObjChannelContainer* channel, ObjSyncGroup* group);
+//void leaveSyncGroup(ObjChannelContainer* channel, ObjSyncGroup* group);
+void *borrowAccessSemaphore(ObjChannelContainer* channel);
 
 #endif

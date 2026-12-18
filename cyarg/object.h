@@ -116,7 +116,8 @@ typedef enum {
     OBJ_EXPR_TYPE,
     OBJ_EXPR_TYPE_STRUCT,
     OBJ_EXPR_TYPE_INDEXED_COLLECTION,
-    OBJ_INT
+    OBJ_INT,
+    OBJ_INVALID
 } ObjType;
 
 typedef struct Obj Obj;
@@ -129,9 +130,7 @@ typedef struct Obj {
 } Obj;
 
 Obj *vm_object_alloc(size_t size, ObjType type);                // create a local object, it won’t be GCd until vm_object_own() is called
-void vm_object_alloc_owned(Obj **, size_t size, ObjType type);  // create an object owned by another GCd object, it will be GCd when the owner is GCd
 void vm_value_owned(Value const *);                             // check if the value holds an object then tell the GCr that it and its type are now owned and are eligible for GC
-void vm_object_unowned(Obj *);                                  // tell the GCr that the obj (e.g. interred string) is in use and ineligible for GC
 
 ObjString* objectToString(const Obj* value);
 

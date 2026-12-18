@@ -2,6 +2,7 @@
 
 #include <stdalign.h>
 #include <stdio.h>
+#include <assert.h>
 
 #if defined CYARG_CSTDLIB_HEAP
 #include <stdint.h>
@@ -46,7 +47,8 @@ void heap_init() {
 void* heap_allocate(size_t size) {
 #if defined CYARG_CSTDLIB_HEAP
     cyarg_heap.bytes_allocated += size;
-    heap_item* item = malloc(size + sizeof(heap_item));
+    size_t full = size + sizeof (heap_item);
+    heap_item* item = malloc(full);
     if (item == NULL) {
         return NULL;
     }
@@ -96,6 +98,7 @@ void heap_free(void* pointer) {
         return;
     }
     heap_item* item = (heap_item*)((uint8_t*)pointer - offsetof(heap_item, data));
+    assert(cyarg_heap.bytes_allocated >= item->size);
     cyarg_heap.bytes_allocated -= item->size;
     free(item);
 #else

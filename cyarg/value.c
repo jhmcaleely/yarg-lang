@@ -222,7 +222,8 @@ void appendToDynamicValueArray(DynamicValueArray* array, Value value) {
     array->stash = value;
 
     if (array->capacity < array->count + 1) {
-        array->capacity = GROW_CAPACITY(array->capacity);
+        int oldCapacity = array->capacity;
+        array->capacity = GROW_CAPACITY(oldCapacity);
         array->values = GROW_ARRAY(Value, array->values, array->capacity);
     }
 
@@ -371,7 +372,7 @@ static ObjString* structToString(Value stVal) {
         if (i == structType->field_count - 1) {
             snprintf(buffer + cursor, sizeof(buffer) - cursor, "%s ", fieldStr->chars);
         } else {
-            snprintf(buffer + cursor, sizeof(buffer) - cursor, "%s; ", fieldStr->chars);
+        snprintf(buffer + cursor, sizeof(buffer) - cursor, "%s; ", fieldStr->chars);
         }
         cursor = strlen(buffer);
         vm_object_owned(&fieldStr->obj);
@@ -413,21 +414,21 @@ ObjString* valueToString(Value value) {
                 if (IS_BIG_INT(value)) {
                     s = objectToString((Obj *)AS_BIG_SMALL_INT(value).objInt_);
                 } else {
-                    char sb[INT_STRLEN_FOR_INT254];
-                    Int *int_ = BIG_SMALL_INT_AS_INT(AS_BIG_SMALL_INT(value));
-                    char const* cstring = int_to_s(int_, sb, INT_STRLEN_FOR_INT254);
+                    char sb[INT_STRLEN_FOR_INT2];
+                    Int *int_ = (Int *)&AS_BIG_SMALL_INT(value).i_;
+                    char const* cstring = int_to_s(int_, sb, INT_STRLEN_FOR_INT2);
                     s = copyString(cstring, (int)strlen(cstring));
                 }
                 break;
-            case TypeMap:      s = objectToString(value.as.obj); break;
-            case TypeString:   s = objectToString(value.as.obj); break;
-            case TypeRoutine:  s = routineToString(value); break;
-            case TypeClass:    s = objectToString(value.as.obj); break;
-            case TypeInstance: s = objectToString(value.as.obj); break;
-            case TypeFunction: s = objectToString(value.as.obj); break;
-            case TypeChannel:  s = objectToString(value.as.obj); break;
+            case TypeMap:       s = objectToString(value.as.obj); break;
+            case TypeString:    s = objectToString(value.as.obj); break;
+            case TypeRoutine:   s = routineToString(value); break;
+            case TypeClass:     s = objectToString(value.as.obj); break;
+            case TypeInstance:  s = objectToString(value.as.obj); break;
+            case TypeFunction:  s = objectToString(value.as.obj); break;
+            case TypeChannel:   s = objectToString(value.as.obj); break;
             case TypeSyncGroup: s = objectToString(value.as.obj); break;
-            default: s = 0; break;
+            default:            s = 0; break;
         }
     }
     TR_EXITR(0, 1);

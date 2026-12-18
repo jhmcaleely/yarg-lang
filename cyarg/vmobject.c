@@ -2,6 +2,7 @@
 
 #include "memory.h"
 #include "yargobject.h"
+#include "object_gc.h"
 
 ObjBoundMethod* newBoundMethod(Value reciever, ObjClosure* method) {
     ObjBoundMethod* bound = ALLOCATE_OBJ(ObjBoundMethod,
@@ -32,10 +33,12 @@ ObjNative* newNative(NativeFn function) {
 
 ObjUpvalue* newUpvalue(ValueCell* slot, size_t stackOffset) {
     ObjUpvalue* upvalue = ALLOCATE_OBJ(ObjUpvalue, OBJ_UPVALUE);
+    gc_lock();
     upvalue->closed.value = NIL_VAL;
     upvalue->closed.cellType = NULL;
     upvalue->contents = slot;
     upvalue->stackOffset = stackOffset;
     upvalue->next = NULL;
+    gc_unlock();
     return upvalue;
 }

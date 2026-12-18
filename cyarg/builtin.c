@@ -146,7 +146,7 @@ static bool readYargROMSourceBuiltin(ObjRoutine* routine, int argCount) {
     }
     TR_EXIT(0);
     RS_EXIT(1);
-    return true;
+   return true;
 }
 
 static bool compileBuiltin(ObjRoutine* routine, int argCount) {
@@ -650,7 +650,7 @@ static bool pinBuiltin(ObjRoutine* routine, int argCount) {
             runtimeError(routine, "Can only pin routines with 0 argument entry functions.");
             TR_EXIT(0);
             RS_EXIT(0);
-            return false;        
+            return false;
         }
 
         uintptr_t addr;

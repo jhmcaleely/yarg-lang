@@ -3,6 +3,7 @@
 #include "stringstore.h"
 
 #include "yargobject.h"
+#include "object_gc.h"
 
 #include <assert.h>
 #include <string.h>

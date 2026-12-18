@@ -18,6 +18,8 @@ typedef struct ObjRoutine ObjRoutine;
 typedef struct ObjClosure ObjClosure;
 typedef struct ObjUpvalue ObjUpvalue;
 typedef struct ValueCell ValueCell;
+typedef struct Value Value;
+typedef struct ObjString ObjString;
 typedef struct CallFrame CallFrame;
 
 void initRoutine(ObjRoutine* routine);

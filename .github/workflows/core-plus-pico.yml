@@ -159,14 +159,14 @@ jobs:
           cmake --preset host
           cmake --build build/host --parallel $(nproc)
           cmake --install build/host --prefix ..
-      
+
       - name: Run cyarg cmake suite
         run: |
           cd cyarg
           ctest -j $(nproc) --output-on-failure --test-dir build/host -L cyarg
           ctest -j $(nproc) --output-on-failure --test-dir build/host-malloc -L cyarg
           ctest -j $(nproc) --output-on-failure --test-dir build/host-tracked -L cyarg
-
+      
       - name: Run cyarg Test suite
         run: ./test/cyarg-run.sh
 
@@ -176,10 +176,10 @@ jobs:
           cd hostyarg
           go test ./...
           cd ..
-      
+
       - name: Run yarg-expect Test suite
         run: ./bin/yarg runtests -tests "test/yarg-expect" -interpreter "bin/cyarg" -lib "yarg/specimen"
-
+      
       - name: Run yarg-expect Test suite (tracked)
         run: ./bin/yarg runtests -tests "test/yarg-expect" -interpreter "cyarg/build/host-tracked/cyarg" -lib "yarg/specimen"
 

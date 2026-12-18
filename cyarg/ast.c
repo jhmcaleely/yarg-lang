@@ -428,7 +428,7 @@ void printExprBuiltin(ObjExprBuiltin* fn) {
 
 static void printExprType(ObjExpr* type) {
     if (isNilExpr(type)) {
-        printf("any");
+            printf("any");
         return;
     } else if (type->obj.type == OBJ_EXPR_TYPE) {
         ObjExprTypeLiteral* typeObject = (ObjExprTypeLiteral*)type;

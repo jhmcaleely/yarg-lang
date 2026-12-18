@@ -97,18 +97,23 @@ ObjPackedStorage* newPackedStorage(const ObjConcreteYargType* type) {
     size_t value_elements = yt_packable_value_element_count(type);
     assert(value_elements <= packed_elements);
 
-    storage->values = ALLOCATE(Value*, value_elements);
-    for (size_t i = 0; i < packed_elements; i++) {        
+    Value **storageValues = ALLOCATE(Value *, value_elements);
+    size_t storageValueElements = 0;
+    for (size_t i = 0; i < packed_elements; i++) {
         if (yt_packs_asValue(elements[i].type)) {
             Value* valueAddr = (Value*)((uintptr_t)&storage->storage[0] + elements[i].offset);
-            assert(storage->value_elements < value_elements);
-            storage->values[storage->value_elements++] = valueAddr;
+            assert(storageValueElements < value_elements);
+            storageValues[storageValueElements++] = valueAddr;
             Value elementType = elements[i].type ? YARGTYPE_VAL(elements[i].type) : NIL_VAL;
             *valueAddr = defaultValue(elementType);
             vm_value_owned(valueAddr);
             TR_EXIT(1);
         }
     }
+    gc_lock();
+    storage->value_elements = storageValueElements;
+    storage->values = storageValues;
+    gc_unlock();
 
     vm_free(elements);
     TR_EXIT(1);
@@ -162,7 +167,7 @@ bool yt_packs_asValue(const ObjConcreteYargType* type) {
             return false;
         case TypePointer:
             return false;
-        
+
         case TypeInt:
         case TypeString:
         case TypeClass:
@@ -433,13 +438,18 @@ Value containerElementPointer(ObjPackedContainer* container, const ObjConcreteYa
 Value arrayElementPointer(Value array, size_t index) {
     const ObjConcreteYargTypeArray* arrayType = (const ObjConcreteYargTypeArray*) array.type;
     size_t element_offset = arrayElementOffset(arrayType, index);
-    return containerElementPointer(AS_PACKEDCONTAINER(array), arrayType->element_type, element_offset);
+    Value container = containerElementPointer(AS_PACKEDCONTAINER(array), arrayType->element_type, element_offset);
+    AS_PACKEDCONTAINER(container)->destination = array;
+    return container;
 }
 
 Value structFieldPointer(Value structVal, size_t fieldIndex) {
     const ObjConcreteYargTypeStruct* structType = (const ObjConcreteYargTypeStruct*) structVal.type;
     size_t field_offset = structFieldOffset(structType, fieldIndex);
-    return containerElementPointer(AS_PACKEDCONTAINER(structVal), structType->field_types[fieldIndex], field_offset);
+    Value container = containerElementPointer(AS_PACKEDCONTAINER(structVal), structType->field_types[fieldIndex], field_offset);
+    AS_PACKEDCONTAINER(container)->destination = structVal;
+    return container;
+
 }
 
 Value pointerDestination(Value pointer) {

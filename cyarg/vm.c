@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <assert.h>
+#include <stdatomic.h>
 #ifdef CYARG_PICO_SDK_TARGET
 #include <pico/multicore.h>
 #endif
@@ -30,6 +31,7 @@
 #include "yargstructtype.h"
 #include "packed_containers.h"
 #include "keyvaluestore.h"
+#include "test-system/testSystem.h"
 
 VM vm;
 
@@ -55,15 +57,16 @@ void pinnedRoutine8(void) { vmPinnedRoutineHandler(8); }
 void pinnedRoutine9(void) { vmPinnedRoutineHandler(9); }
 
 bool installPinnedRoutine(ObjRoutine* pinnedRoutine, uintptr_t* address) {
-    vm_mutex_enter_blocking(&vm.env);
 
     for (size_t i = 0; i < MAX_PINNED_ROUTINES; i++) {
+        gc_lock();
         if (vm.pinnedRoutines[i] == NULL) {
             vm.pinnedRoutines[i] = pinnedRoutine;
             *address = (uintptr_t)vm.pinnedRoutineHandlers[i];
-            vm_mutex_exit(&vm.env);
+            gc_unlock();
             return true;
         }
+        gc_unlock();
     }
     vm_mutex_exit(&vm.env);
     return false;
@@ -72,13 +75,14 @@ bool installPinnedRoutine(ObjRoutine* pinnedRoutine, uintptr_t* address) {
 bool removePinnedRoutine(uintptr_t address) {
     vm_mutex_enter_blocking(&vm.env);
     for (size_t i = 0; i < MAX_PINNED_ROUTINES; i++) {
+        gc_lock();
         if (vm.pinnedRoutineHandlers[i] == (PinnedRoutineHandler)address) {
             vm.pinnedRoutineHandlers[i] = NULL;
-            vm_mutex_exit(&vm.env);
+            gc_unlock();
             return true;
         }
     }
-    vm_mutex_exit(&vm.env);
+    gc_unlock();
     return false;
 }
 
@@ -97,14 +101,15 @@ void vmCore1Entry(void) {
 
     ObjRoutine* core = vm.core1;
     runAndRenter(core);
+    // todo - wait for receiveFromRoutine()
     vm.core1 = NULL;
 }
 
 void runOnCore1(ObjRoutine* routine) {
-#ifdef CYARG_PICO_SDK_TARGET
     vm.core1 = routine;
 
-    routineSetStateRunning(vm.core1);
+    vm.core1->state = EXEC_RUNNING;
+#ifdef CYARG_PICO_SDK_TARGET
     multicore_reset_core1();
     multicore_launch_core1(vmCore1Entry);
 
@@ -116,6 +121,7 @@ void runOnCore1(ObjRoutine* routine) {
     }
     multicore_fifo_push_blocking(FLAG_VALUE);
 #else
+    tsAddCore(vmCore1Entry);
 #endif
 }
 
@@ -135,7 +141,6 @@ static void defineNative(ObjRoutine* context, const char* name, NativeFn functio
 
     keyValueStoreSetValue(&vm.globals, nameString, &NATIVE_VAL(native));
 
-    vm_object_owned(&native->obj);
     vm_object_owned(&nameString->obj);
 }
 
@@ -143,13 +148,13 @@ static void defineGlobal(ObjRoutine* context, const char* name, Value value) {
     ObjString* nameString = copyString(name, (int)strlen(name));
 
     keyValueStoreSetValue(&vm.globals, nameString, &value);
-    vm_object_owned(&nameString->obj);
 }
 
 void initVMMemory(void) {
 
     memset(&vm, 0, sizeof(VM));
 
+    vm_mutex_init_fixed(&vm.env, "vm.env");
     vm_mutex_init_fixed(&vm.mem, "vm.mem");
     vm_heap_init(&vm.mem);
     vm_objects_init(&vm.mem);
@@ -167,9 +172,6 @@ void initVMRuntime(void) {
     vm.pinnedRoutineHandlers[8] = pinnedRoutine8;
     vm.pinnedRoutineHandlers[9] = pinnedRoutine9;
 
-    // Initialise the mutex for VM runtime env
-    vm_mutex_init_fixed(&vm.env, "vm.env");
-
     // must be done before initRoutine()
     keyValueStoreInit(&vm.globals);
     stringStoreInit(&vm.stringStore);
@@ -182,13 +184,9 @@ void initVMRuntime(void) {
     initFunction(&vm.bootFunction);
 
     vm.initString = copyString("init", 4);
-    vm_object_owned(&vm.initString->obj);
     vm.thisString = copyString("this", 4);
-    vm_object_owned(&vm.thisString->obj);
     vm.superString = copyString("super", 5);
-    vm_object_owned(&vm.superString->obj);
     vm.emptyString = copyString("", 0);
-    vm_object_owned(&vm.emptyString->obj);
 
     defineNative(&vm.core0, "clock", clockNative);
     defineNative(&vm.core0, "c_clock_get_hz", clock_get_hzNative);
@@ -223,27 +221,26 @@ void initVMRuntime(void) {
 }
 
 void freeVM(void) {
+    gc_free(vm.initString->chars);
+    gc_free(vm.thisString->chars);
+    gc_free(vm.superString->chars);
+    gc_free(vm.emptyString->chars);
+    if (vm.libraryPath != 0) gc_free(vm.libraryPath->chars);
+
 #ifdef CYARG_FEATURE_TEST_SYSTEM
     ts_end_session();
 #endif
-
-    vm.core1 = NULL;
-    freeRoutine(&vm.core0);
-    freeFunction(&vm.bootFunction);
     keyValueStoreFree(&vm.globals);
-
-    vm.initString = NULL;
-    vm.thisString = NULL;
-    vm.superString = NULL;
-    vm.emptyString = NULL;
-
-    vm.libraryPath = NULL;
-
+    
 #if defined CYARG_ORDERED_STRING_TREE
-    stringStoreFree(&vm.stringStore);
+    stringStoreInit(&vm.stringStore); // nothing allocated in the string store
 #else
     freeTable(&vm.stringStore);
 #endif
+    gc_freeRoutine(&vm.core0);
+    if (vm.core1 != 0 ) gc_freeRoutine(&vm.core1);
+
+    freeFunction(&vm.bootFunction);
 
     vm_objects_free();
 }
@@ -254,10 +251,9 @@ void vmRemoveUnmarkedRoots() {
 
 void markVMRoots(void) {
 
-    // Don't use markObject, as these are not on the heap.
     markRoutine(&vm.core0);
     markFunction(&vm.bootFunction);
-    
+
     markObject((Obj*)vm.core1);
 
     for (int i = 0; i < MAX_PINNED_ROUTINES; i++) {
@@ -333,8 +329,7 @@ static InterpretResult callValue(ObjRoutine* routine, Value callee, int argCount
     return INTERPRET_RUNTIME_ERROR;
 }
 
-static InterpretResult invokeFromClass(ObjRoutine* routine, ObjClass* klass, ObjString* name,
-                            int argCount) {
+static InterpretResult invokeFromClass(ObjRoutine* routine, ObjClass* klass, ObjString* name, int argCount) {
     Value method;
     if (!keyValueStoreGetValue(&klass->methods, name, &method)) {
         runtimeError(routine, "Undefined property '%s'.", name->chars);
@@ -691,8 +686,7 @@ Value op_len(ObjRoutine* context) {
     
     Value result;
     allocateIntValueFromCuint64(&result, length);
-    vm_value_owned(&result);
-
+// todo owned here is wrong
     return result;
 }
 
@@ -839,6 +833,8 @@ InterpretResult run(ObjRoutine* routine) {
         traceExecutionIfEnabled(routine);
 
         uint8_t instruction = READ_BYTE();
+        static _Atomic int ssi = 0;
+        ssi++;
         switch (instruction) {
             case OP_CONSTANT: {
                 Value constant = READ_CONSTANT();
@@ -863,9 +859,8 @@ InterpretResult run(ObjRoutine* routine) {
                     int_set_u(num, (Int *)&i.as.bigSmallInt.i_);
                     i.as.bigSmallInt.i_.neg_ = instruction == OP_IMMEDIATE_N8 || instruction == OP_IMMEDIATE_N16 || instruction == OP_IMMEDIATE_N24;
                 }
-                AS_BIG_SMALL_INT(i).literal_ = true;
-                AS_INT(i)->literal_ = true;
-                int_invariant(AS_INT(i));
+                i.as.bigSmallInt.i_.literal_ = true;
+                assert(! AS_BIG_SMALL_INT(i).obj);
                 push(routine, i);
                 break;
             }
@@ -980,7 +975,10 @@ InterpretResult run(ObjRoutine* routine) {
             }
             case OP_GET_UPVALUE: {
                 uint8_t slot = READ_BYTE();
-                push(routine, frame->closure->upvalues[slot]->contents->value);
+                gc_lock();
+                Value v = frame->closure->upvalues[slot]->contents->value;
+                gc_unlock();
+                push(routine, v);
                 break;
             }
             case OP_SET_UPVALUE: {
@@ -1433,7 +1431,7 @@ InterpretResult run(ObjRoutine* routine) {
             }
             case OP_CLOSURE: {
                 ObjFunction* function = AS_FUNCTION(READ_CONSTANT());
-                ObjClosure* closure = newClosure(function);
+                ObjClosure* closure = newClosure(function); // todo makeshuew that the closures array in NIL
                 push(routine, CLOSURE_VAL(closure));
                 vm_object_owned(&closure->obj);
                 for (int i = 0; i < closure->cUpvalueCount; i++) {
@@ -1478,7 +1476,7 @@ InterpretResult run(ObjRoutine* routine) {
                 if (!IS_CLASS(superclass)) {
                     runtimeError(routine, "Superclass must be a class.");
                     TR_EXIT(0);
-                    return INTERPRET_RUNTIME_ERROR;
+                   return INTERPRET_RUNTIME_ERROR;
                 }
 
                 ObjClass* subclass = AS_CLASS(peek(routine, 0));

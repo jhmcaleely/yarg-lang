@@ -11,7 +11,9 @@
 // system under test interface
 size_t tsRead(size_t address);
 void tsWrite(size_t address, size_t value);
-void tsAddInterruptHandler(uint32_t intId, void (*address)(void));
+void tsAddInterruptHandler(uint32_t intId, void (*address)(void), uint32_t priority);
 void tsRemoveInterruptHandler(uint32_t intId, void (*address)(void));
+
+void tsAddCore(void (void));
 
 void ts_end_session(void);

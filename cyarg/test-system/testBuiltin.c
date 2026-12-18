@@ -22,6 +22,9 @@
 #include "../yargobject.h"
 #include "../packed_containers.h"
 
+#include <assert.h>
+#include <time.h>
+
 static bool setBuiltin(ObjRoutine *, int);
 static bool readBuiltin(ObjRoutine *, int);
 static bool writeBuiltin(ObjRoutine *, int);
@@ -126,30 +129,29 @@ bool writeBuiltin(ObjRoutine *routine, int argCount) {
     return ok;
 }
 
+static _Atomic int ssib = 0;
 bool interruptBuiltin(ObjRoutine *routine, int argCount) {
+    ssib++;
     RS_ENTRY;
     bool ok = false;
     if (argCount == 1 || argCount == 2)
     {
         Value arg0 = peek(routine, argCount - 1);
+        bool immediately = false;
+        if (argCount == 2)
+        {
+            Value arg1 = peek(routine, 0);
+            immediately = is_positive_integer(arg1) && as_positive_integer(arg1) != 0 || valuesEqual(arg1, BOOL_VAL(true));
+        }
         if (is_positive_integer(arg0) && as_positive_integer(arg0) <= UINT32_MAX)
         {
             uint32_t interruptNumber = (uint32_t) as_positive_integer(arg0);
-            ok = testIntrinsicsTriggerInterrupt(interruptNumber);
+            ok = testIntrinsicsTriggerInterrupt(interruptNumber, immediately);
         }
         else if (IS_STRING(arg0))
         {
             char *name = AS_CSTRING(arg0);
-            ok = testIntrinsicsTriggerInterruptNamed(name);
-        }
-        if (ok && argCount == 2) {
-            Value arg1 = peek(routine, 0);
-            if (is_positive_integer(arg1) && as_positive_integer(arg1) != 0 || valuesEqual(arg1, BOOL_VAL(true)))
-            {
-                RS_EXIT(0);
-                testIntrinsicsRunWaiting();
-                RS_EXIT(0);
-            }
+            ok = testIntrinsicsTriggerInterruptNamed(name, immediately);
         }
     }
     if (!ok)
@@ -167,22 +169,8 @@ bool interruptBuiltin(ObjRoutine *routine, int argCount) {
 bool syncBuiltin(ObjRoutine *routine, int argCount)
 {
     TR_ENTRY;RS_ENTRY;
-    TsLog *log = testIntrinsicsSync();
-
-    Value resultArrayVal = allocValueArray(log->n_);
-
-    for (size_t i = 0; i < log->n_; i++)
-    {
-        // log entries created with vm_(re)alloc, so we can take ownership.
-        ObjString *s = takeString(log->i_[i], (int)strlen(log->i_[i]));
-        setArrayElement(resultArrayVal, i, STRING_VAL(s));
-        vm_object_owned(&s->obj);
-        TR_EXIT(2);
-    }
-    vm_free(log->i_);
-    log->i_ = NULL;
-    log->n_ = 0;
-    log->e_ = 0;
+    Value resultArrayVal;
+    testIntrinsicsSync(&resultArrayVal);
 
     push(routine, resultArrayVal);
     vm_value_owned(&resultArrayVal);

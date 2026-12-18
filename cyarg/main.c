@@ -114,6 +114,9 @@ int main(int argc, const char* argv[]) {
 #ifdef DEBUG_TRACE_EXECUTION
     print_cyarg_info();
 #endif
+#if defined(CYARG_FEATURE_TEST_SYSTEM)
+    pthread_setname_np("mainCore");
+#endif
 
     if (argv[1] && strcmp(argv[1], "--help") == 0 && argc == 2) {
         usageMessage(stdout);

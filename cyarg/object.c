@@ -26,19 +26,6 @@ Obj* vm_object_alloc(size_t size, ObjType type) {
     return object;
 }
 
-void vm_object_alloc_owned(Obj **o, size_t size, ObjType type) {
-    Obj* object = (Obj*)vm_allocate(size);
-    memset(object, 0, size);
-    object->type = type;
-
-    *o = object;
-    gc_register_unowned_object(object);
-
-#ifdef DEBUG_LOG_GC
-    PRINTERR("%p allocate %zu for %d\n", (void*)object, size, type);
-#endif
-}
-
 void vm_value_owned(Value const *v) {
     if (isObjValue(*v)) {
         gc_own_object(v->as.obj);
@@ -49,10 +36,6 @@ void vm_value_owned(Value const *v) {
     if (v->type != 0) {
         gc_own_object(&v->type->obj);
     }
-}
-
-void vm_object_unowned(Obj *o) {
-    gc_disown_object(o);
 }
 
 ObjString* objectToString(const Obj* value) {

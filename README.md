@@ -10,10 +10,6 @@ Yarg aims to be a dedicated language for Microcontroller firmware development. I
   - Modern language conveniences
   - Intended for production deployment, as it gets nearer to a 1.0 release.
 
-## Installing Yarg
-
-Download the latest release from [releases][rel], and follow the README instructions in the tar file.
-
 ## Using Yarg
 
 Connect your Pico to your favourite serial terminal. Minicom and Putty are popular choices. Connect to the USB serial device, which will have a name specific to your board and host. Connect at 115200, 8N1. Use a VT100 or ANSI compatible terminal emulation.
@@ -21,7 +17,7 @@ Connect your Pico to your favourite serial terminal. Minicom and Putty are popul
 
 ## Building Yarg
 
-Building yarg from source is required for some ports of Yarg, and to contribute to the language itself. See [BUILD.md](BUILD.md) for details.
+Building yarg from source is required for some ports of Yarg, and to contribute to the language itself.
 
 ## Contributions
 
@@ -34,7 +30,7 @@ Contribution guidelines are in the docs directory: [CONTRIBUTING.md][contrib]
 | `cyarg/` | yarg implementation in C |
 | `hostyarg/` | host tooling, notably `yarg` |
 | `docs/` | Additional documentation |
-| `test/` | Various Test Suites. See [README.md](test/README.md) |
+| `test/` | Various Test Suites. |
 | `tools/` | Miscellaneous tools |
 | `vscode-yarg/` | A VS Code Language Extension for Yarg |
 | `yarg/specimen/` | Samples of Yarg |
