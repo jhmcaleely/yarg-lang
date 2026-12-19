@@ -1,0 +1,76 @@
+import("machine");
+import("gpio");
+import("timer");
+
+var core1Started = make_channel();
+var core1Finished = make_channel();
+var firstTime = true;
+
+fun sleep_us_(delay_us) {
+    var done = make_channel();
+    fun response() {
+        share(done, true);
+    }
+    alarm_in_us(2, delay_us, response);
+    if (firstTime) {
+        send(core1Started, true); // this needs to be after enable_alarm_handler() but before receive() in sleep_ms()
+        firstTime = false;
+    }
+    print 97;
+    test_interrupt(2, true);
+    test_interrupt(2, true);
+    receive(done);
+    print 99;
+}
+
+var reps = 2;
+
+fun print_core() {
+    print "core: " + string(coreNum());
+}
+
+fun flash(n) {
+
+    fun core1(led_pin) {
+        print_core();
+
+        gpio_init(led_pin);
+        gpio_set_direction(led_pin, true);
+
+        var state = false;
+        var tick = 0;
+        
+        while (tick < n * 2) {
+            state = !state;
+            gpio_put(led_pin, state);
+print 22;
+            sleep_us_(500000);
+print 33;
+            tick = tick + 1;
+        }
+
+print 37;
+        send(core1Finished, true);
+print 38;
+        return tick;
+    }
+
+    var core = make_routine(core1);
+    start(core, pico_led);
+    print_core();
+
+print 42;
+    receive(core1Started);
+print 44;
+    test_interrupt(2);
+    print string(1) + " " + string(test_sync());
+print 52;
+    receive(core1Finished);
+print 54;
+    print receive(core).result;
+}
+
+    cancel_alarm(2);
+
+flash(reps);
+

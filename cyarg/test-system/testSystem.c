@@ -342,7 +342,7 @@ static void *runCore(void *entryV) // thread entry
     entry = entryV;
 
     TestSystem *ts = self();
-    pthread_setname_np("secondCore");
+    pthread_setname_np("/yargsecondcore");
 
     struct sched_param sp;
     int policy = SCHED_FIFO;

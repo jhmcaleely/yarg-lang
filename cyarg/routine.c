@@ -21,6 +21,14 @@
 
 #include <unistd.h>
 
+#ifdef DEBUG_ROUTINE_STACK
+#define RS_ENTRYNL      size_t _rs_entry_ = routineStackSizeNoLock(routine)
+#define RS_EXITNL(EX)   do { assert(routineStackSizeNoLock(routine) - _rs_entry_ - (EX) == 0); } while (0)
+#else
+#define RS_ENTRYNL
+#define RS_EXITNL(EX)   do (void(EX); while(0)
+#endif
+
 typedef struct ObjStackSlice{
     Obj obj;
     StackSlice slice;
@@ -28,6 +36,7 @@ typedef struct ObjStackSlice{
 
 
 static bool addSlice(ObjRoutine* routine, ObjStackSlice*);
+static size_t routineStackSizeNoLock(ObjRoutine*);
 
 static void routineMutexEnter(ObjRoutine* routine) {
     vm_mutex_enter_blocking(&routine->lock);
@@ -140,15 +149,16 @@ void runAndRenter(ObjRoutine* routine) {
         pop1(routine);
         pushEntryElements(routine);
         enterEntryFunction(routine);
+        RS_EXIT(0);
     } else {
         printValue(routine->result);
         printValue(routine->error);
         for (int i = 0; i < routine->runtimeErrors.objectCount; i++) {
             printObj(routine->runtimeErrors.objects[i]);
         }
+        RS_EXIT(-_rs_entry_);
     }
     TR_EXIT(0);
-    RS_EXIT(0);
 }
 
 bool pinRoutine(ObjRoutine* routine, uintptr_t* address) {
@@ -204,7 +214,7 @@ void pushEntryElements(ObjRoutine* routine) {
         push(routine, routine->entryArg);
     }
     TR_EXIT(0);
-    RS_EXIT(1);
+    RS_EXIT(1 + (routineArity(routine) == 1 ? 1 : 0));
 }
 
 void enterEntryFunction(ObjRoutine* routine) {
@@ -269,7 +279,7 @@ void yieldFromRoutine(ObjRoutine* routine) {
 }
 
 static void closeUpvalues(ObjRoutine* routine, size_t last) {
-    RS_ENTRY;
+    RS_ENTRYNL;
     TR_ENTRY;
     gc_lock();
     while (routine->openUpvalues != NULL && routine->openUpvalues->stackOffset >= last) {
@@ -280,7 +290,7 @@ static void closeUpvalues(ObjRoutine* routine, size_t last) {
     }
     gc_unlock();
     TR_EXIT(0);
-    RS_EXIT(0);
+    RS_EXITNL(0);
 }
 
 void op_close_upvalues(ObjRoutine* routine) {
@@ -409,7 +419,7 @@ ValueCell* frameSlot(ObjRoutine* routine, CallFrame* frame, size_t index) {
 
     size_t stackElementIndex = frame->stackEntryIndex + index;
 
-    ValueCell *vc =  peekCell(routine, (int) (routineStackSize(routine) - (stackElementIndex + 1)));
+    ValueCell *vc =  peekCell(routine, (int) (routineStackSizeNoLock(routine) - (stackElementIndex + 1)));
 
     routineMutexLeave(routine);
     TR_EXIT(0);
@@ -420,7 +430,7 @@ ValueCell* frameSlot(ObjRoutine* routine, CallFrame* frame, size_t index) {
 void markRoutine(ObjRoutine* routine) {
     routineMutexEnter(routine);
 
-    for (int i = (int)(routineStackSize(routine) - 1); i >= 0; i--) {
+    for (int i = (int)(routineStackSizeNoLock(routine) - 1); i >= 0; i--) {
         markValueCell(peekCell(routine, i));
     }
 
@@ -452,7 +462,7 @@ void routineNewFrame(ObjRoutine* routine, ObjClosure* closure, int argCount) {
     CallFrame* frame = &routine->frames[routine->frameCount++];
     frame->closure = closure;
     frame->ip = closure->function->chunk.code;
-    frame->stackEntryIndex = routineStackSize(routine) - (argCount + 1);
+    frame->stackEntryIndex = routineStackSizeNoLock(routine) - (argCount + 1);
     routineMutexLeave(routine);
     TR_EXIT(0);
     RS_EXIT(0);
@@ -516,9 +526,13 @@ int routineArity(const ObjRoutine* routine) {
     return routine->entryFunction->function->arity;
 }
 
+size_t routineStackSizeNoLock(ObjRoutine* routine) {
+    return routine->stackTopIndex;
+}
+
 size_t routineStackSize(ObjRoutine* routine) {
     routineMutexEnter(routine);
-    size_t sti = routine->stackTopIndex;
+    size_t sti = routineStackSizeNoLock(routine);
     routineMutexLeave(routine);
     return sti;
 }
@@ -579,7 +593,7 @@ static ValueCell* slot(ObjRoutine* routine, size_t index) {
     return &routine->stackSlices[sliceIndex]->elements[index % SLICE_MAX];
 }
 
-static void pushUnlocked(ObjRoutine* routine, Value value) {
+static void pushNoLock(ObjRoutine* routine, Value value) {
     bool addStack = false;
     bool overflow;
     ValueCell* nextSlot = slot(routine, routine->stackTopIndex);
@@ -639,7 +653,7 @@ void push(ObjRoutine* routine, Value value) {
     RS_ENTRY;
     TR_ENTRY;
     routineMutexEnter(routine);
-    pushUnlocked(routine, value);
+    pushNoLock(routine, value);
     routineMutexLeave(routine);
     TR_EXIT(0);
     RS_EXIT(1);
@@ -649,7 +663,7 @@ void pushTyped(ObjRoutine* routine, Value value, Value type) {
     RS_ENTRY;
     TR_ENTRY;
     routineMutexEnter(routine);
-    pushUnlocked(routine, value);
+    pushNoLock(routine, value);
     ValueCell* top = peekCell(routine, 0);
     top->cellType = IS_NIL(type) ? NULL : AS_YARGTYPE(type);
     routineMutexLeave(routine);
@@ -715,16 +729,16 @@ void popFrame(ObjRoutine* routine, CallFrame* frame) {
 }
 
 Value peek(ObjRoutine* routine, int distance) {
-    RS_ENTRY;
+    RS_ENTRYNL;
     ValueCell* cell = peekCell(routine, distance);
-    RS_EXIT(0);
+    RS_EXITNL(0);
 
     return cell->value;
 }
 
 ValueCell* peekCell(ObjRoutine* routine, int distance) {
-    assert(routineStackSize(routine) >= (1 + distance));
-    ValueCell* targetCell = slot(routine, routineStackSize(routine) - 1 - distance);
+    assert(routineStackSizeNoLock(routine) >= (1 + distance));
+    ValueCell* targetCell = slot(routine, routineStackSizeNoLock(routine) - 1 - distance);
 
     return targetCell;
 }
@@ -860,7 +874,7 @@ static void snprintTypeDescription(char* buffer, size_t bufferSize, const ObjCon
 #define MAX_STACK_LINE_VALUECELLS ((LOG_WIDTH - PREFIX_WIDTH) / VALUECELL_WIDTH)
 static void traceValueStack(ObjRoutine* routine) {
 
-    size_t stackSize = routineStackSize(routine);
+    size_t stackSize = routineStackSizeNoLock(routine);
     size_t stack_lines = (stackSize + MAX_STACK_LINE_VALUECELLS - 1) / MAX_STACK_LINE_VALUECELLS;
     size_t max_lines = MAX_STACK_TRACE_LINES == 0 ? stack_lines : MAX_STACK_TRACE_LINES;
 
