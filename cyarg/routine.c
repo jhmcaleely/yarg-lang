@@ -769,7 +769,7 @@ ObjString* routineToString(Value routineVal) {
         snprintf(buffer, buffer_size + 1, "<R%p>", routine);
     }
     ObjString* result = takeString(buffer, buffer_size);
-    TR_EXIT(1);
+    TR_EXITR(0, 1);
     RS_EXIT(0);
     return result;
 }

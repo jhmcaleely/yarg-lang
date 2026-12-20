@@ -556,7 +556,7 @@ static ObjString* typeLiteralToString(const ObjConcreteYargType* type) {
             s = copyString("Unknown", 7);
             break;
     }
-    TR_EXIT(1);
+    TR_EXITR(0, 1);
     return s;
 }
 
@@ -567,7 +567,7 @@ ObjString* typeToString(const ObjConcreteYargType* type) {
     ObjString* result = concatenateStrings(prefix, literalStr);
     vm_object_owned(&literalStr->obj);
     vm_object_owned(&prefix->obj);
-    TR_EXIT(1);
+    TR_EXITR(0, 1);
     return result;
 }
 

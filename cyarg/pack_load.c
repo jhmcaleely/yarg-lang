@@ -219,7 +219,7 @@ exit:
     DP(printf("chunks__:%u\nints__:%u\nstrings__:%u\ncode__:%u\nlines__:%u\nnames__:%u\nend__:%u\n", chunks__, ints__, strings__, code__, lines__, names__, end__));
 
     if (r == PACKAGE_OK) {
-        TR_EXIT(0);
+        TR_EXITR(-1, 0);
         RS_EXIT(1);
         return currentFunction;
     } else {
