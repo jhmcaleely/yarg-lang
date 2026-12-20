@@ -8,30 +8,17 @@
 #include "yargtype.h"
 #include "sync_group.h"
 #include "vm_mutex.h"
+#include "synch.h"
 
 #include <assert.h>
 #include <stdio.h>
-#ifdef CYARG_PTHREADS_SYNC
-#include <semaphore.h>
-#include <errno.h>
-#include <fcntl.h>   // for O_CREAT
-#include <sys/stat.h> // for S_IRUSR and S_IWUSR
-#endif
 #include <string.h>
 
 typedef struct ObjChannelContainer {
     Obj obj;
+    vm_mutex lock; // todo read and write lock
     bool overflow;
-    size_t writeCursor;
-    vm_mutex lock;
-    vm_mutex* lock_access;
-#ifdef CYARG_PTHREADS_SYNC
-    sem_t* access;
-#endif
-
-    Value* buffer;
-    size_t bufferSize;
-    volatile size_t occupied;
+    SynchList access;
 } ObjChannelContainer;
 
 ObjChannelContainer* newChannel(ObjRoutine* routine, size_t capacity) {
@@ -42,30 +29,9 @@ ObjChannelContainer* newChannel(ObjRoutine* routine, size_t capacity) {
     vm_object_owned(&channel->obj);
     channel->overflow = false;
 
-    channel->buffer = ALLOCATE(Value, capacity);
-    channel->bufferSize = capacity;
-
-    for (int i = 0; i < capacity; i++) {
-        channel->buffer[i] = NIL_VAL;
-    }
     vm_mutex_init(&channel->lock);
-    channel->lock_access = &channel->lock;
-#ifdef CYARG_PTHREADS_SYNC
-    char name[26];
-    snprintf(name, 26, "/yargch%p", channel);
-    (void)sem_unlink(name);
-    channel->access = sem_open(name, O_CREAT | O_EXCL, S_IRUSR | S_IWUSR, 0);
-    char tname[26];
-    EXIT_UNLESS(pthread_getname_np(pthread_self(), tname, 26) == 0);
-    printf("newChannel() %s %ld %zu %s\n", tname, (long)channel->access, channel->occupied, name);
-    if (channel->access == SEM_FAILED) {
-        runtimeError(routine, "Semaphore open failed.");
-        TR_EXIT(0);
-        RS_EXIT(0);
-        return NULL;
-    }
-    EXIT_UNLESS(sem_trywait(channel->access) == -1 && errno == EAGAIN);
-#endif
+
+    synchListInit(&channel->access, (int)capacity, (int)sizeof (Value));
     TR_EXIT(0);
     RS_EXIT(1);
     return channel;
@@ -73,178 +39,83 @@ ObjChannelContainer* newChannel(ObjRoutine* routine, size_t capacity) {
 
 void gc_freeChannelObject(ObjChannelContainer* channel) {
     vm_mutex_deinit(&channel->lock);
-#ifdef CYARG_PTHREADS_SYNC    
-    EXIT_UNLESS(sem_close(channel->access) == 0);
-    char name[26];
-    snprintf(name, 26, "/yargch%p", channel);
-    assert(sem_unlink(name) == 0);
-#endif
-
-    gc_free(channel->buffer);
 }
 
 static void channelMutexEnter(ObjChannelContainer* channel) {
-    vm_mutex_enter_blocking(channel->lock_access);
+    vm_mutex_enter_blocking(&channel->lock);
 }
 
 static void channelMutexLeave(ObjChannelContainer* channel) {
-    vm_mutex_exit(channel->lock_access);
-}
-
-size_t readCursor(const ObjChannelContainer* channel) {
-    size_t count = channel->occupied;
-    size_t size = channel->bufferSize;
-    size_t cursor = (channel->writeCursor + size - count) % size;
-    return cursor;
+    vm_mutex_exit(&channel->lock);
 }
 
 void markChannel(ObjChannelContainer* channel) {
-    if (channel->buffer != 0) {
-        channelMutexEnter((ObjChannelContainer*)channel);
-        size_t cursor = readCursor(channel);
-        for (int i = 0; i < channel->occupied; i++) {
-            markValue(channel->buffer[cursor]);
-            cursor = (cursor + 1) % channel->bufferSize;
-        }
-        channelMutexLeave((ObjChannelContainer*)channel);
+    channelMutexEnter((ObjChannelContainer*)channel);
+    for (void *i = synchListFront(&channel->access); i != 0; i = synchListNext(&channel->access, i)) {
+        markValue(*(Value *)i);
     }
+    channelMutexLeave((ObjChannelContainer*)channel);
 }
 
 ObjString* channelToString(const ObjChannelContainer* channel) {
     char buffer[256];
     snprintf(buffer, sizeof(buffer), "channel{");
     size_t string_cursor = strlen(buffer);
-    size_t cursor = readCursor(channel);
-    for (int i = 0; i < channel->occupied; i++) {
-        ObjString* valueStr = valueToString(channel->buffer[cursor]);
+    for (void *i = synchListFront(&channel->access); i != 0;) {
+        ObjString* valueStr = valueToString(*(Value *)i);
         snprintf(buffer + string_cursor, sizeof(buffer) - string_cursor, "%s", valueStr->chars);
         vm_object_owned(&valueStr->obj);
         string_cursor = strlen(buffer);
-        if (i < channel->occupied - 1) {
+        i = synchListNext(&channel->access, i);
+        if (i != 0) {
             snprintf(buffer + string_cursor, sizeof(buffer) - string_cursor, ", ");
-            string_cursor = strlen(buffer);
         }
-        cursor = (cursor + 1) % channel->bufferSize;
     }
     snprintf(buffer + string_cursor, sizeof(buffer) - string_cursor, "}");
     return copyString(buffer, (int)strlen(buffer));
 }
 
 void sendChannel(ObjChannelContainer* channel, Value data) {
-#ifdef CYARG_PICO_BUSY_SYNC
-    while (channel->occupied == channel->bufferSize) {
-        // stall/block until space
-        tight_loop_contents();
+    bool success = synchListTryPushBack(&channel->access, &data);
+    if (!success) {
+        channel->overflow = true;
     }
-#endif
-
-    channelMutexEnter(channel);
-    channel->buffer[channel->writeCursor] = data;
-    channel->occupied++;
-    channel->writeCursor = (channel->writeCursor + 1) % channel->bufferSize;
-    channel->overflow = false;
-    channelMutexLeave(channel);
-
-#ifdef CYARG_PTHREADS_SYNC
-    char name[26];
-    (void)pthread_getname_np(pthread_self(), name, 26);
-    channelMutexEnter(channel);
-    printf("sendChannel() %s %ld %zu\n", name, (long)channel->access, channel->occupied);
-    channelMutexLeave(channel);
-    EXIT_UNLESS(sem_post(channel->access) == 0);
-#endif
 }
 
 Value collectFromChannel(ObjChannelContainer* channel) {
     Value result = NIL_VAL;
 
     channelMutexEnter(channel);
-    size_t cursor = readCursor(channel);
-    result = channel->buffer[cursor];
-    assert(channel->occupied > 0);
-    channel->occupied--;
-    channel->overflow = false;
+    bool success = synchListTryPopFront(&channel->access, &result);
     channelMutexLeave(channel);
 
     return result;
 }
 
 Value receiveChannel(ObjChannelContainer* channel) {
-#if defined (CYARG_PICO_BUSY_SYNC)
-    while (channel->occupied == 0) {
-        // stall/block until data
-        tight_loop_contents();
-    }
-#elif defined(CYARG_PTHREADS_SYNC)
-    char name[26];
-    (void)pthread_getname_np(pthread_self(), name, 26);
-    channelMutexEnter(channel);
-    printf("receiveChannel() %s %ld %zu\n", name, (long)channel->access, channel->occupied);
-    channelMutexLeave(channel);
-    int ret = sem_wait(channel->access);
-    assert(ret != EAGAIN);
-    assert(ret != EDEADLK);
-    assert(ret != EINTR);
-    assert(ret != EINVAL);
-    EXIT_UNLESS(ret == 0);
-#else
-#error "No channel synchronization implementation for this build."
-#endif
-    return collectFromChannel(channel);
+    Value result;
+    synchListPopFront(&channel->access, &result);
+    return result;
 }
 
 bool shareChannel(ObjChannelContainer* channel, Value data) {
-    bool result = false;
-
-    channelMutexEnter(channel);
-    channel->buffer[channel->writeCursor] = data;
-    channel->occupied++;
-    channel->writeCursor = (channel->writeCursor + 1) % channel->bufferSize;
-    if (channel->occupied > channel->bufferSize) {
+    bool success = synchListTryPushBack(&channel->access, &data);
+    if (!success) {
         channel->overflow = true;
-        channel->occupied = channel->bufferSize;
     }
-    result = channel->overflow;
-    channelMutexLeave(channel);
-
-#ifdef CYARG_PTHREADS_SYNC
-    if (result > 0) {
-        channelMutexEnter(channel);
-        char name[26];
-        (void)pthread_getname_np(pthread_self(), name, 26);
-        printf("shareChannel() %s %ld %zu\n", name, (long)channel->access, channel->occupied);
-        channelMutexLeave(channel);
-        EXIT_UNLESS(sem_post(channel->access) == 0);
-    }
-#endif
-
-    return result;
+    return channel->overflow;
 }
 
 Value peekChannel(ObjChannelContainer* channel) {
     Value result = NIL_VAL;
 
-    channelMutexEnter(channel);
-    if (channel->occupied > 0) {
-        channelMutexEnter((ObjChannelContainer*)channel);
-        result = channel->buffer[readCursor(channel)];
-        channelMutexLeave((ObjChannelContainer*)channel);
-    }
-    channelMutexLeave(channel);
+    channelMutexEnter((ObjChannelContainer*)channel);
+    void *v = synchListFront(&channel->access);
+    channelMutexLeave((ObjChannelContainer*)channel);
 
-    return result;
+    return v == 0 ? NIL_VAL : *(Value *)v;
 }
 
-//void joinSyncGroup(ObjChannelContainer* channel, ObjSyncGroup* group) {
-//    vm_mutex_deinit(&channel->lock);
-//    channel->lock_access = getSyncGroupLock(group);
-//}
-//
-//void leaveSyncGroup(ObjChannelContainer* channel, ObjSyncGroup* group) {
-//    vm_mutex_init(&channel->lock);
-//    channel->lock_access = &channel->lock;
-//}
-
-void *borrowAccessSemaphore(ObjChannelContainer* channel) {
-    return channel->access;
+SynchList *borrowAccessSemaphore(ObjChannelContainer* channel) {
+    return &channel->access;
 }

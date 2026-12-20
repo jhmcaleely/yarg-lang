@@ -19,6 +19,9 @@
 #include <stdio.h>
 #include <sysexits.h>
 #endif
+#if defined(CYARG_FEATURE_TEST_SYSTEM)
+#include <pthread/pthread.h>
+#endif
 
 #ifdef CYARG_FEATURE_HOSTED_REPL
 void usageMessage(FILE* destination) {

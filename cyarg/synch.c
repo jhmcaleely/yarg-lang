@@ -3,7 +3,7 @@
 #include "memory.h"
 
 #ifdef CYARG_PICO_WFE_SEV_SYNC
-
+#include <pico/sync.h>
 #endif // CYARG_PICO_WFE_SEV_SYNC
 
 #include <stdatomic.h>
@@ -24,6 +24,11 @@ typedef struct List {
     int z;
     char *buffer;
 } List;
+
+typedef struct OneOf {
+    SynchList **lists;
+    int n;
+} OneOf;
 
 typedef struct Mutex {
     atomic_bool l;
@@ -78,6 +83,11 @@ void synchListInit(SynchList *sl, int nItems, int itemSize) {
     l->z = itemSize;
 }
 
+void synchListDestroy(SynchList *sl) {
+    List *l = (List *)sl;
+    l->buffer = vm_reallocate(l->buffer, 0);
+}
+
 void synchListPushBack(SynchList *sl, void const *item) {
     while (!synchListTryPushBack(sl, item)) {
         synchWaitEvent();
@@ -111,7 +121,7 @@ void synchListPopFront(SynchList *sl, void *item) {
 bool synchListTryPopFront(SynchList *sl, void *item) {
     List *l = (List *)sl;
     int read = atomic_load(&l->r);
-    while (read == atomic_load(&l->w)) {
+    if (read == atomic_load(&l->w)) {
         return false;
     }
     int readFrom;
@@ -124,6 +134,64 @@ bool synchListTryPopFront(SynchList *sl, void *item) {
     atomic_store(&l->r, readFrom + 1);
 
     return true;
+}
+
+void *synchListFront(SynchList const *sl) {
+    List *l = (List *)sl;
+    int read = atomic_load(&l->r);
+    if (read == atomic_load(&l->w)) {
+        return 0;
+    }
+    int readFrom;
+    if (read == l->n) {
+        readFrom = 0;
+    } else {
+        readFrom = read;
+    }
+
+    return &l->buffer[readFrom * l->z];
+}
+
+void *synchListNext(SynchList const *sl, void const *previous) {
+    List *l = (List *)sl;
+    int read = (int)((l->buffer - (char *)previous) / l->z);
+    if (read == atomic_load(&l->w)) {
+        return 0;
+    }
+    int readFrom;
+    if (read == l->n) {
+        readFrom = 0;
+    } else {
+        readFrom = read;
+    }
+
+    return &l->buffer[readFrom * l->z];
+}
+
+void synchOneOfInit(SynchOneOf *soo, int numberOfLists, SynchList **synchLists) {
+    OneOf *oo = (OneOf *)soo;
+    oo->lists = vm_reallocate(oo->lists, (size_t)(sizeof (List *) * numberOfLists));
+    for (int i = 0; i < numberOfLists; i++) { // todo memcpy
+        oo->lists[i] = synchLists[i];
+    }
+    oo->n = numberOfLists;
+}
+
+void synchOneOfDestroy(SynchOneOf *soo) {
+    OneOf *oo = (OneOf *)soo;
+    vm_free(oo->lists);
+}
+
+void synchOneOfPop(SynchOneOf *soo, void *item) {
+    OneOf *oo = (OneOf *)soo;
+    bool found = false;
+    while (!found) {
+        for (int i = 0; i < oo->n; i++) {
+            bool success = synchListTryPopFront(oo->lists[i], item);
+            if (success) return;
+        }
+        synchWaitEvent();
+    }
 }
 
 void synchMutexInit(SynchMutex *sm) {

@@ -17,6 +17,7 @@
 #define CYARG_SEM_SIZE 1
 #define CYARG_LIST_SIZE 3
 #define CYARG_MUTEX_SIZE 1
+#define CYARG_ONE_OFSIZE 1
 
 typedef struct SynchSem {
     uint64_t i[CYARG_SEM_SIZE];
@@ -30,16 +31,28 @@ typedef struct SynchMutex {
     uint64_t i[CYARG_MUTEX_SIZE];
 } SynchMutex;
 
+typedef struct SynchOneOf {
+    uint64_t i[CYARG_ONE_OFSIZE];
+} SynchOneOf;
+
 void synchSemInit(SynchSem *, int initialCount);
 void synchSemWait(SynchSem *);
 bool synchSemTryWait(SynchSem *); // returns false if the semaphore is zero
 void synchSemSignal(SynchSem *);
 
 void synchListInit(SynchList *, int nItems, int itemSize);
+void synchListDestroy(SynchList *);
 void synchListPushBack(SynchList *, void const *item);
 bool synchListTryPushBack(SynchList *, void const *item); // returns false if the list is full
 void synchListPopFront(SynchList *, void *item);
 bool synchListTryPopFront(SynchList *, void *item); // returns false if the list is empty
+// iterators -- not protected so can race if push or pop during iteration
+void *synchListFront(SynchList const *);
+void *synchListNext(SynchList const *, void const *previous);
+
+void synchOneOfInit(SynchOneOf *, int numberOfLists, SynchList **);
+void synchOneOfDestroy(SynchOneOf *);
+void synchOneOfPop(SynchOneOf *, void *item);
 
 void synchMutexInit(SynchMutex *);
 void synchMutexLock(SynchMutex *);

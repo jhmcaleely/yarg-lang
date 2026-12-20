@@ -4,9 +4,9 @@
 #include "value.h"
 
 typedef struct ObjChannelContainer ObjChannelContainer;
-typedef struct ObjSyncGroup ObjSyncGroup;
 typedef struct ObjString ObjString;
 typedef struct ObjRoutine ObjRoutine;
+typedef struct SynchList SynchList;
 
 ObjChannelContainer* newChannel(ObjRoutine* routine, size_t capacity);
 
@@ -18,8 +18,6 @@ Value peekChannel(ObjChannelContainer* channel);
 bool shareChannel(ObjChannelContainer* channel, Value data);
 
 Value collectFromChannel(ObjChannelContainer* channel);
-//void joinSyncGroup(ObjChannelContainer* channel, ObjSyncGroup* group);
-//void leaveSyncGroup(ObjChannelContainer* channel, ObjSyncGroup* group);
-void *borrowAccessSemaphore(ObjChannelContainer* channel);
+SynchList *borrowAccessSemaphore(ObjChannelContainer* channel);
 
 #endif
