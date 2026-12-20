@@ -5,6 +5,10 @@
 //  Created by dlm on 31/10/2025.
 //
 
+#if defined(CYARG_FEATURE_TEST_SYSTEM)
+#define _GNU_SOURCE
+#endif
+
 #include "testSystem.h"
 
 #include "testIntrinsics.h"
@@ -24,6 +28,7 @@
 #include <unistd.h>
 #include <stdlib.h>
 #include <errno.h>
+#include <fcntl.h>
 
 enum TsExpectedType
 {
@@ -342,7 +347,7 @@ static void *runCore(void *entryV) // thread entry
     entry = entryV;
 
     TestSystem *ts = self();
-    pthread_setname_np("/yargsecondcore");
+    pthread_setname_np(pthread_self(), "/yargsecondcore");
 
     struct sched_param sp;
     int policy = SCHED_FIFO;
@@ -379,7 +384,7 @@ void *simulateInterruptPriority(void *interruptThreadV) // thread entry
     TsInterruptThread *priorityThread = &ts->interruptThreads_.t_[i];
     char name[9];
     snprintf(name, 9, "/yargit%d", i);
-    (void)pthread_setname_np(name);
+    (void)pthread_setname_np(pthread_self(), name);
 
     struct sched_param sp;
     int policy = SCHED_FIFO;

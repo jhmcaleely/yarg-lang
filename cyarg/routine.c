@@ -26,7 +26,7 @@
 #define RS_EXITNL(EX)   do { assert(routineStackSizeNoLock(routine) - _rs_entry_ - (EX) == 0); } while (0)
 #else
 #define RS_ENTRYNL
-#define RS_EXITNL(EX)   do (void(EX); while(0)
+#define RS_EXITNL(EX)   do ; while(0)
 #endif
 
 typedef struct ObjStackSlice{

@@ -1,3 +1,7 @@
+#if defined(CYARG_FEATURE_TEST_SYSTEM)
+#define _GNU_SOURCE
+#endif
+
 #include <stdlib.h>
 #ifdef CYARG_PICO_STDLIB
 #include <pico/stdlib.h>
@@ -19,8 +23,9 @@
 #include <stdio.h>
 #include <sysexits.h>
 #endif
+
 #if defined(CYARG_FEATURE_TEST_SYSTEM)
-#include <pthread/pthread.h>
+#include <pthread.h>
 #endif
 
 #ifdef CYARG_FEATURE_HOSTED_REPL
@@ -118,7 +123,7 @@ int main(int argc, const char* argv[]) {
     print_cyarg_info();
 #endif
 #if defined(CYARG_FEATURE_TEST_SYSTEM)
-    pthread_setname_np("/yargmaincore");
+    pthread_setname_np(pthread_self(), "/yargmaincore");
 #endif
 
     if (argv[1] && strcmp(argv[1], "--help") == 0 && argc == 2) {
