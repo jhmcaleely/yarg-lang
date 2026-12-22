@@ -49,7 +49,7 @@ ObjSyncGroup* newSyncGroup(ObjRoutine* routine, Value itemArray) {
     SynchList **lists = ALLOCATE(SynchList *, group->num_channels);
     for (int i = 0; i < group->num_channels; i++) {
         ObjChannelContainer *ch = AS_CHANNEL(arrayElement(group->channel_array_val, i));
-        lists[i] = borrowAccessSemaphore(ch);
+        lists[i] = channelBorrow(ch);
     }
 
     synchOneOfInit(&group->oneOf, (int)channelArrayType->cardinality, lists);

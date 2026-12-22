@@ -334,7 +334,7 @@ static ObjString* arrayToString(Value arrayVal) {
     }
     snprintf(buffer + cursor, sizeof(buffer) - cursor, "]");
     ObjString *s = copyString(buffer, (int)strlen(buffer));
-    TR_EXIT(1);
+    TR_EXITR(0, 1);
     return s;
 }
 
@@ -354,7 +354,7 @@ static ObjString* pointerToString(Value ptrVal) {
 
     ObjString* result = takeString(chars, (int) strlen(chars));
     vm_object_owned(&targetTypeStr->obj);
-    TR_EXIT(1);
+    TR_EXITR(0, 1);
     return result;
 }
 
@@ -380,7 +380,7 @@ static ObjString* structToString(Value stVal) {
     TR_EXIT(0);
     snprintf(buffer + cursor, sizeof(buffer) - cursor, "}");
     ObjString *s = copyString(buffer, (int)strlen(buffer));
-    TR_EXIT(1);
+    TR_EXITR(0, 1);
     return s;
 }
 
@@ -561,7 +561,7 @@ void allocateIntValue(Value *newBigSmallInt, size_t numDigits) {
     } else {
         (void) int_init_concrete2(&bsi->i_);
     }
-    TR_EXIT(0);
+    TR_EXITR(0, 1);
 }
 
 void allocateIntValueFromCuint64(Value *newBigSmallInt, uint64_t number) {
@@ -576,5 +576,5 @@ void allocateIntValueFromCuint64(Value *newBigSmallInt, uint64_t number) {
     }
     allocateIntValue(newBigSmallInt, numDigits);
     int_set_u(number, AS_INT(*newBigSmallInt));
-    TR_EXIT(0);
+    TR_EXITR(0, 1);
 }

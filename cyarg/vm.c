@@ -73,7 +73,6 @@ bool installPinnedRoutine(ObjRoutine* pinnedRoutine, uintptr_t* address) {
 }
 
 bool removePinnedRoutine(uintptr_t address) {
-    vm_mutex_enter_blocking(&vm.env);
     for (size_t i = 0; i < MAX_PINNED_ROUTINES; i++) {
         gc_lock();
         if (vm.pinnedRoutineHandlers[i] == (PinnedRoutineHandler)address) {
@@ -81,8 +80,8 @@ bool removePinnedRoutine(uintptr_t address) {
             gc_unlock();
             return true;
         }
+        gc_unlock();
     }
-    gc_unlock();
     return false;
 }
 
@@ -101,8 +100,11 @@ void vmCore1Entry(void) {
 
     ObjRoutine* core = vm.core1;
     runAndRenter(core);
-    // todo - wait for receiveFromRoutine()
+
+    gc_lock();
+    printf("vm.core1 %p\n", vm.core1);
     vm.core1 = NULL;
+    gc_unlock();
 }
 
 void runOnCore1(ObjRoutine* routine) {
@@ -243,6 +245,7 @@ void freeVM(void) {
     freeFunction(&vm.bootFunction);
 
     vm_objects_free();
+
 }
 
 void vmRemoveUnmarkedRoots() {
@@ -691,6 +694,7 @@ Value op_len(ObjRoutine* context) {
 }
 
 InterpretResult run(ObjRoutine* routine) {
+    gc_objects_now();
     TR_ENTRY;
     CallFrame* frame = routineCurrentFrame(routine);
     routineSetStateRunning(routine);
@@ -842,7 +846,9 @@ InterpretResult run(ObjRoutine* routine) {
                 break;
             }
             case OP_IMMEDIATE_N8: case OP_IMMEDIATE_P8: case OP_IMMEDIATE_N16: case OP_IMMEDIATE_P16: case OP_IMMEDIATE_N24: case OP_IMMEDIATE_P24: {
-                uint32_t num = READ_BYTE();
+                Value v = { .type = &yargTypes.integer };
+                (void)int_init_concrete2(&v.as.bigSmallInt.i_);
+               uint32_t num = READ_BYTE();
                 if (instruction == OP_IMMEDIATE_N16 || instruction == OP_IMMEDIATE_P16 || instruction == OP_IMMEDIATE_N24 || instruction == OP_IMMEDIATE_P24)
                 {
                     num += 256 * READ_BYTE();
@@ -850,24 +856,20 @@ InterpretResult run(ObjRoutine* routine) {
                 if (instruction == OP_IMMEDIATE_N24 || instruction == OP_IMMEDIATE_P24)
                 {
                     num += 65536 * READ_BYTE();
+                    v.as.bigSmallInt.i_.d_ = 2;
                 }
-                Value i = { .type = &yargTypes.integer };
-                if (instruction == OP_IMMEDIATE_P8) {
-                    (void) int_init_concrete2_u8(&i.as.bigSmallInt.i_, (uint8_t)num);
-                } else {
-                    (void) int_init_concrete2(&i.as.bigSmallInt.i_);
-                    int_set_u(num, (Int *)&i.as.bigSmallInt.i_);
-                    i.as.bigSmallInt.i_.neg_ = instruction == OP_IMMEDIATE_N8 || instruction == OP_IMMEDIATE_N16 || instruction == OP_IMMEDIATE_N24;
-                }
-                i.as.bigSmallInt.i_.literal_ = true;
-                assert(!AS_BIG_SMALL_INT(i).obj_);
-                push(routine, i);
+                v.as.bigSmallInt.i_.w_[0] = num;
+                v.as.bigSmallInt.i_.neg_ = instruction == OP_IMMEDIATE_N8 || instruction == OP_IMMEDIATE_N16 || instruction == OP_IMMEDIATE_N24;
+                v.as.bigSmallInt.i_.literal_ = true;
+                push(routine, v);
                 break;
             }
             case OP_NIL: push(routine, NIL_VAL); break;
             case OP_TRUE: push(routine, BOOL_VAL(true)); break;
             case OP_FALSE: push(routine, BOOL_VAL(false)); break;
-            case OP_POP: pop1(routine); break;
+            case OP_POP:
+            pop1(routine);
+            break;
             case OP_GET_BUILTIN: {
                 uint8_t builtin = READ_BYTE();
                 BuiltinFun builtinFn = getBuiltinFunction(builtin);
@@ -1616,7 +1618,8 @@ InterpretResult run(ObjRoutine* routine) {
                 break;
             }
         }
-        TR_EXIT(0);
+        gc_objects_now();
+        TR_EXITR(-5, 0);
     }
     TR_EXIT(0);
 
@@ -1681,6 +1684,7 @@ uint8_t xip_bootstrap[] = {
 };
 
 InterpretResult bootstrapVM(Value* bootstrapResult, ObjString* script) {
+    gc_objects_now();
     TR_ENTRY;
     ObjClosure* closure = newClosure(&vm.bootFunction);
 
@@ -1696,6 +1700,7 @@ InterpretResult bootstrapVM(Value* bootstrapResult, ObjString* script) {
     } else {
         *bootstrapResult = NIL_VAL;
     }
+    gc_objects_now();
     TR_EXIT(0);
     return result;
 }

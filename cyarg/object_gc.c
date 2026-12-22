@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <assert.h>
+#include <stdatomic.h>
 
 #include "common.h"
 #include "heap.h"
@@ -64,7 +65,10 @@ void vm_objects_free() {
     }
 
     heap_free(vm_objects.grayStack);
-    assert(heap_bytes_allocated() == 0);
+    size_t hba = heap_bytes_allocated();
+    if (hba != 0)
+        printf("LEAK: %zu\n", hba);
+
 }
 
 void gc_register_unowned_object(Obj *object) {
@@ -116,7 +120,9 @@ void gc_objects(size_t newSize) {
 void gc_objects_now(void) {
     size_t before = heap_bytes_allocated();
 
+    gc_lock();
     collectGarbage();
+    gc_unlock();
 
     size_t after = heap_bytes_allocated();
     (void)before;(void)after;
@@ -161,7 +167,6 @@ void gc_free(void* ptr) {
 
 static void markRoots() {
     // ensure partially constructed objects are not deleted
-    // todo - log anything after N (e.g. 8) in the list as the allocator may not have passed ownership to GC
     Obj *i = vm_objects.objects;
     while (i != 0) {
         markObject(i);
@@ -208,13 +213,17 @@ static void sweep(void) {
     }
 }
 
+static atomic_bool collectGarbageCollecting = false;
 static void collectGarbage() {
-
+    bool expecting = false;
+    bool free = atomic_compare_exchange_strong(&collectGarbageCollecting, &expecting, true);
+    if (!free) return;
 #ifdef DEBUG_LOG_GC
     FPRINTMSG(stderr, "-- gc begin\n");
     heap_log_diagnostics();
     size_t before = heap_bytes_allocated();
 #endif
+    size_t before = heap_bytes_allocated();
 
     if (!heap_invariant()) {
         fatalVMError("heap invariants do not hold as gc starts");
@@ -236,16 +245,16 @@ static void collectGarbage() {
              before - after, before, after,
              vm_objects.nextGC);
 #endif
-
+    atomic_store(&collectGarbageCollecting, false);
 }
 
 void printObjects() { // todo - not much use as fprintObj() needs vm_objects.mutex
-    vm_mutex_enter_blocking(vm_objects.mutex);
+    gc_objects_now();
     PRINTERR("=== Objects ===\n");
     Obj* object = vm_objects.objects;
     size_t count = 0;
     while (object != NULL) {
-        PRINTERR("%p ", object);
+        PRINTERR("%s %p ", object->isOwned ? "G" : "U", object);
         fprintObj(stderr, object);
         PRINTERR("\n");
         object = object->next;

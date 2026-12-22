@@ -298,7 +298,6 @@ void ts_end_session(void) {
 
     assert(pthread_mutex_destroy(&ts->expected_.mutex_) == 0);
     assert(pthread_mutex_destroy(&ts->memory_.mutex_) == 0);
-//    assert(pthread_mutex_destroy(&ts->interruptThreads_.mutex_) == 0);
 
     for (int i = 0; i < 4; i++)
     {
@@ -347,7 +346,12 @@ static void *runCore(void *entryV) // thread entry
     entry = entryV;
 
     TestSystem *ts = self();
+#ifdef __clang__
+    pthread_setname_np("/yargsecondcore");
+#else
     pthread_setname_np(pthread_self(), "/yargsecondcore");
+#endif
+    pthread_detach(pthread_self()); // don’t join()
 
     struct sched_param sp;
     int policy = SCHED_FIFO;
@@ -361,6 +365,7 @@ static void *runCore(void *entryV) // thread entry
     assert(sp.sched_priority <= sched_get_priority_max(SCHED_FIFO));
 
     entry();
+    printf("Secondary Done");
     return 0;
 }
 
@@ -384,7 +389,11 @@ void *simulateInterruptPriority(void *interruptThreadV) // thread entry
     TsInterruptThread *priorityThread = &ts->interruptThreads_.t_[i];
     char name[9];
     snprintf(name, 9, "/yargit%d", i);
+#ifdef __clang__
+    (void)pthread_setname_np(name);
+#else
     (void)pthread_setname_np(pthread_self(), name);
+#endif
 
     struct sched_param sp;
     int policy = SCHED_FIFO;
@@ -566,17 +575,34 @@ size_t sRead(size_t address)
     {
         if (address == 0xd0000000)
         {
-            if (pthread_self() == ts->mainThread)
+            pthread_t self = pthread_self();
+            if (self == ts->mainThread)
             {
                 valueWrittenOrSet = 1;
             }
-            else if (pthread_self() == ts->secondaryThread)
+            else if (self == ts->secondaryThread)
             {
                 valueWrittenOrSet = 2;
             }
+            else if (self == ts->interruptThreads_.t_[0].t_)
+            {
+                valueWrittenOrSet = 10;
+            }
+            else if (self == ts->interruptThreads_.t_[1].t_)
+            {
+                valueWrittenOrSet = 11;
+            }
+            else if (self == ts->interruptThreads_.t_[2].t_)
+            {
+                valueWrittenOrSet = 12;
+            }
+            else if (self == ts->interruptThreads_.t_[3].t_)
+            {
+                valueWrittenOrSet = 13;
+            }
             else
             {
-                valueWrittenOrSet = 11; // does it matter what cpu scheduled it? // todo maybe yes
+                valueWrittenOrSet = 0; // does it matter what cpu scheduled it? // todo maybe yes
             }
         }
         else

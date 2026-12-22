@@ -366,7 +366,7 @@ bool receiveFromRoutine(ObjRoutine* routine, ObjRoutine* target) {
     }
 #else
     routineMutexEnter(routine);
-    while (routine->state == EXEC_RUNNING) {
+    while (target->state == EXEC_RUNNING) {
         routineMutexLeave(routine);
         usleep(10000);
         routineMutexEnter(routine);
@@ -374,19 +374,19 @@ bool receiveFromRoutine(ObjRoutine* routine, ObjRoutine* target) {
 #endif
     
     if (target->state == EXEC_CLOSED || target->state == EXEC_SUSPENDED) {
-        Value resultValue = resultPair(NIL_VAL, target->result);
         routineMutexLeave(routine);
+        Value resultValue = resultPair(NIL_VAL, target->result);
         push(routine, resultValue);
         vm_value_owned(&resultValue);
-        TR_EXIT(1);
+        TR_EXIT(0);
         RS_EXIT(1);
         return true;
     } else if (target->state == EXEC_ERROR) {
-        Value resultValue = resultPair(target->error, NIL_VAL);
         routineMutexLeave(routine);
+        Value resultValue = resultPair(target->error, NIL_VAL);
         push(routine, resultValue);
         vm_value_owned(&resultValue);
-        TR_EXIT(1);
+        TR_EXIT(0);
         RS_EXIT(1);
         return true;
     } else {

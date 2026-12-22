@@ -18,6 +18,6 @@ Value peekChannel(ObjChannelContainer* channel);
 bool shareChannel(ObjChannelContainer* channel, Value data);
 
 Value collectFromChannel(ObjChannelContainer* channel);
-SynchList *borrowAccessSemaphore(ObjChannelContainer* channel);
+SynchList *channelBorrow(ObjChannelContainer* channel);
 
 #endif

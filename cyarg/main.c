@@ -123,7 +123,11 @@ int main(int argc, const char* argv[]) {
     print_cyarg_info();
 #endif
 #if defined(CYARG_FEATURE_TEST_SYSTEM)
-    pthread_setname_np(pthread_self(), "/yargmaincore");
+#ifdef __clang__
+    (void)pthread_setname_np("/yargmaincore");
+#else
+    (void)pthread_setname_np(pthread_self(), "/yargmaincore");
+#endif
 #endif
 
     if (argv[1] && strcmp(argv[1], "--help") == 0 && argc == 2) {

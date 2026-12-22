@@ -6,27 +6,87 @@ var core1Started = make_channel();
 var core1Finished = make_channel();
 var firstTime = true;
 
-fun sleep_us_(delay_us) {
-    var done = make_channel();
-    fun response() {
-        share(done, true);
+fun enable_alarm_handler_(al, irq_response) {
+print 60;
+    var ALARM_CALLBACK_ORDER_PRIORITY = 0
+
+    if (alarm_handlers[al].irq_routine != nil) {
+print 62;
+        irq_remove_handler(timer_irq[al], alarm_handlers[al].pinned_routine)
+print_core()
+print 63;
+        alarm_handlers[al].irq_routine = nil
+print 63.1
+        alarm_handlers[al].pinned_routine = nil
+print 63.2;
     }
-    alarm_in_us(2, delay_us, response);
+print 64;
+    alarm_handlers[al].irq_routine = make_routine(irq_response)
+print 66;
+    alarm_handlers[al].pinned_routine = pin(alarm_handlers[al].irq_routine)
+
+print 68;
+    irq_add_shared_handler(timer_irq[al], alarm_handlers[al].pinned_routine, ALARM_CALLBACK_ORDER_PRIORITY)
+    irq_set_enabled(timer_irq[al], true)
+print 69;
+}
+
+fun alarm_in_us_(al, delay_us, response) {
+print 80;
+    var target = get_time() + uint64(delay_us)
+
+    fun alarm_irq_respsonse() {
+print 88;
+        poke timer.intr, uint32(REG_ALIAS_CLR_BITS), uint32(0x1) << al
+        response()
+    }
+
+    poke timer.inte, uint32(REG_ALIAS_SET_BITS), uint32(0x1) << al
+
+print 82;
+    enable_alarm_handler_(al, alarm_irq_respsonse)
+
+    target = target & uint64(0xFFFFFFFF)
+    poke timer.alarm[al], uint32(target)
+print 84;
+}
+
+
+fun sleep_us_(delay_us) {
+print 91;
+    var done = make_channel();
+print 93;
+    fun response() {
+print 95.0;
+print_core();
+        var t = clock(true);
+        var e = t + 100;
+        while (t < e) {
+            t = clock(true);
+        }
+
+        var overflow = share(done, true);
+        print "overflow " + string(overflow)
+    }
+print 95.1;
+    alarm_in_us_(2, delay_us, response);
+print 95.2;
     if (firstTime) {
+print 96.1;
         send(core1Started, true); // this needs to be after enable_alarm_handler() but before receive() in sleep_ms()
+print 96.2;
         firstTime = false;
     }
-    print 97;
-    test_interrupt(2, true);
+print 97;
     test_interrupt(2, true);
     receive(done);
-    print 99;
+print 99;
 }
 
 var reps = 2;
 
 fun print_core() {
-    print "core: " + string(coreNum());
+    print "core: " + string(coreNum())
 }
 
 fun flash(n) {
@@ -43,7 +103,7 @@ fun flash(n) {
         while (tick < n * 2) {
             state = !state;
             gpio_put(led_pin, state);
-print 22;
+print 31;
             sleep_us_(500000);
 print 33;
             tick = tick + 1;
@@ -61,16 +121,16 @@ print 38;
 
 print 42;
     receive(core1Started);
-print 44;
-    test_interrupt(2);
+print 43;
     print string(1) + " " + string(test_sync());
 print 52;
     receive(core1Finished);
 print 54;
     print receive(core).result;
+print 56;
 }
 
-    cancel_alarm(2);
-
+//    cancel_alarm(2);
+print 70;
 flash(reps);
-
+print 72;

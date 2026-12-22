@@ -18,7 +18,9 @@ void initChunk(Chunk* chunk) {
 }
 
 void freeChunk(Chunk* chunk) {
-    vm_free(chunk->code);
+    if (!chunk->xip) {
+        vm_free(chunk->code);
+    }
     vm_free(chunk->lines);
     freeDynamicValueArray(&chunk->constants);
 }

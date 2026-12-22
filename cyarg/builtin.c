@@ -252,7 +252,7 @@ static bool loadBuiltin(ObjRoutine* routine, int argCount) {
 
     vm_value_owned(&functionVal); // generally functionVal is already owned by the collection so adding to GC will fail
 
-    TR_EXIT(0);
+    TR_EXITR(-1, 0);
     RS_EXIT(1);
     return true;
 }

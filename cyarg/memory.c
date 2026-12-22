@@ -3,6 +3,9 @@
 #include "common.h"
 #include "heap.h"
 #include "vm_mutex.h"
+#include "vm_mutex.h"
+
+#include <assert.h>
 
 void gc_objects(size_t size_requested);
 
@@ -41,7 +44,6 @@ void* vm_allocate(size_t newSize) {
 
 void* vm_reallocate(void* pointer, size_t newSize) {
     vm_mutex_enter_blocking(heap_instance.mutex);
-
     gc_objects(newSize);
 
     if (newSize == 0) {

@@ -108,7 +108,7 @@ static void initCompiler(Compiler* compiler, FunctionType type, ObjString* name,
         local->name = vm.emptyString;
     }
     vm_object_owned(&local->name->obj);
-    TR_EXIT(0);
+    TR_EXITR(-1, 0);
     RS_EXIT(0);
 }
 
@@ -1423,7 +1423,7 @@ Value compile(ObjRoutine* routine) {
 
     popNBehindTop(routine, 5); // function, errors, parser, ast, scanner
 
-    TR_EXIT(0);
+    TR_EXITR(-1, 0);
     RS_EXIT(1);
     return result;
 }

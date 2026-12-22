@@ -3,8 +3,8 @@
 #include <stdalign.h>
 #include <stdio.h>
 #include <assert.h>
-
 #if defined CYARG_CSTDLIB_HEAP
+#include <stdatomic.h>
 #include <stdint.h>
 #include <stdlib.h>
 #else
@@ -20,7 +20,7 @@ typedef struct heap_item {
 
 typedef struct heap {
 #ifdef CYARG_CSTDLIB_HEAP
-    size_t bytes_allocated;
+    atomic_size_t bytes_allocated;
 #else
     O1HeapInstance* instance;
 #if defined(CYARG_SELF_HOSTED)
@@ -46,7 +46,7 @@ void heap_init() {
 
 void* heap_allocate(size_t size) {
 #if defined CYARG_CSTDLIB_HEAP
-    cyarg_heap.bytes_allocated += size;
+    atomic_fetch_add(&cyarg_heap.bytes_allocated, size);
     size_t full = size + sizeof (heap_item);
     heap_item* item = malloc(full);
     if (item == NULL) {
@@ -64,7 +64,7 @@ void* heap_reallocate(void* old_pointer, size_t new_size) {
     heap_item* old_item;
     if (old_pointer != NULL) {
         old_item = (heap_item*)((uint8_t*)old_pointer - offsetof(heap_item, data));;
-        cyarg_heap.bytes_allocated -= old_item->size;
+        atomic_fetch_sub(&cyarg_heap.bytes_allocated, old_item->size);
     } else {
         old_item = NULL;
     }
@@ -79,7 +79,7 @@ void* heap_reallocate(void* old_pointer, size_t new_size) {
     heap_item* item = realloc(old_item, new_size + sizeof (heap_item));
     if (item != NULL) {
         item->size = new_size;
-        cyarg_heap.bytes_allocated += new_size;
+        atomic_fetch_add(&cyarg_heap.bytes_allocated, new_size);
         return &item->data[0];
     }
     return NULL;
@@ -98,8 +98,8 @@ void heap_free(void* pointer) {
         return;
     }
     heap_item* item = (heap_item*)((uint8_t*)pointer - offsetof(heap_item, data));
-    assert(cyarg_heap.bytes_allocated >= item->size);
-    cyarg_heap.bytes_allocated -= item->size;
+    assert(atomic_load(&cyarg_heap.bytes_allocated) >= item->size);
+    atomic_fetch_sub(&cyarg_heap.bytes_allocated, item->size);
     free(item);
 #else
     o1heapFree(cyarg_heap.instance, pointer);
@@ -108,7 +108,7 @@ void heap_free(void* pointer) {
 
 size_t heap_bytes_allocated() {
 #if defined CYARG_CSTDLIB_HEAP
-    return cyarg_heap.bytes_allocated;
+    return atomic_load(&cyarg_heap.bytes_allocated);
 #else
     O1HeapDiagnostics diagnostics = o1heapGetDiagnostics(cyarg_heap.instance);
     return diagnostics.allocated;
@@ -117,7 +117,7 @@ size_t heap_bytes_allocated() {
 
 void heap_log_diagnostics() {
 #if defined CYARG_CSTDLIB_HEAP
-    fprintf(stderr, "Heap bytes allocated: %zu\n", cyarg_heap.bytes_allocated);
+    fprintf(stderr, "Heap bytes allocated: %zu\n", atomic_load(&cyarg_heap.bytes_allocated));
 #else
     O1HeapDiagnostics diagnostics = o1heapGetDiagnostics(cyarg_heap.instance);
     fprintf(stderr, "Heap bytes allocated: %zu\n", diagnostics.allocated);

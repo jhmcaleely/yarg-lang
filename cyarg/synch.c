@@ -13,6 +13,54 @@
 #include <unistd.h>
 #endif // CYARG_PTHREADS_SYNC
 
+/*
+   R
+ |---|---|
+ |   |   | Empty
+ |___|___|
+   W
+       R
+ |---|---|
+ |   |   | Empty
+ |___|___|
+       W
+           R
+ |---|---|
+ |   |   | Empty
+ |___|___|
+           W
+   R
+ |---|---|
+ |   |   | One item
+ |___|___|
+       W
+       R
+ |---|---|
+ |   |   | One item
+ |___|___|
+           W
+           R
+ |---|---|
+ |   |   | One item
+ |___|___|
+   W
+           R
+ |---|---|
+ |   |   | Full
+ |___|___|
+   W
+   R
+ |---|---|
+ |   |   | Full
+ |___|___|
+           W
+           R
+ |---|---|
+ |   |   | Full
+ |___|___|
+       W
+*/
+
 typedef struct Sem {
     atomic_int i;
 } Sem;
@@ -46,14 +94,20 @@ void synchSemInit(SynchSem *ss, int initialCount) {
     atomic_store(&s->i, initialCount);
 }
 
-void synchSemWait(SynchSem *ss) {
+void synchSemWait(SynchSem *ss, SynchMutex *mutex) {
     Sem *s = (Sem *)ss;
     int p = 0;
     while (p <= 0) {
         p = atomic_fetch_sub(&s->i, 1);
         if (p <= 0) {
             atomic_fetch_add(&s->i, 1);
+            if (mutex != 0) {
+                synchMutexUnlock(mutex);
+            }
             synchWaitEvent();
+            if (mutex != 0) {
+                synchMutexLock(mutex);
+            }
         }
     }
 }
@@ -88,33 +142,45 @@ void synchListDestroy(SynchList *sl) {
     l->buffer = vm_reallocate(l->buffer, 0);
 }
 
-void synchListPushBack(SynchList *sl, void const *item) {
+void synchListPushBack(SynchList *sl, SynchMutex *mutex, void const *item) {
     while (!synchListTryPushBack(sl, item)) {
+        if (mutex != 0) {
+            synchMutexUnlock(mutex);
+        }
         synchWaitEvent();
+        if (mutex != 0) {
+            synchMutexLock(mutex);
+        }
     }
 }
 
 bool synchListTryPushBack(SynchList *sl, void const *item) {
     List *l = (List *)sl;
     int write = atomic_load(&l->w);
-    int writeTo;
-    if (write == l->n) {
-        writeTo = 0;
-    } else {
-        writeTo = write;
-    }
-    if (write != atomic_load(&l->r)) {
-        memcpy(&l->buffer[writeTo * l->z], item, l->z);
-        atomic_store(&l->w, writeTo + 1);
+    int read = atomic_load(&l->r);
+    bool full = write == l->n && read == 0 || read == write + 1;
+    if (!full) {
+        if (write == l->n) {
+            write = 0;
+        }
+        memcpy(&l->buffer[write * l->z], item, l->z);
+        atomic_store(&l->w, write + 1);
+        synchSendEvent();
         return true;
     }
 
     return false;
 }
 
-void synchListPopFront(SynchList *sl, void *item) {
+void synchListPopFront(SynchList *sl, SynchMutex *mutex, void *item) {
     while (!synchListTryPopFront(sl, item)) {
+        if (mutex != 0) {
+            synchMutexUnlock(mutex);
+        }
         synchWaitEvent();
+        if (mutex != 0) {
+            synchMutexLock(mutex);
+        }
     }
 }
 
@@ -132,6 +198,7 @@ bool synchListTryPopFront(SynchList *sl, void *item) {
     }
     memcpy(item, &l->buffer[readFrom * l->z], l->z);
     atomic_store(&l->r, readFrom + 1);
+    synchSendEvent();
 
     return true;
 }
@@ -139,33 +206,35 @@ bool synchListTryPopFront(SynchList *sl, void *item) {
 void *synchListFront(SynchList const *sl) {
     List *l = (List *)sl;
     int read = atomic_load(&l->r);
-    if (read == atomic_load(&l->w)) {
+    int write = atomic_load(&l->w);
+    if (read == write) {
+        // empty
         return 0;
     }
-    int readFrom;
     if (read == l->n) {
-        readFrom = 0;
-    } else {
-        readFrom = read;
+        read = 0;
     }
-
-    return &l->buffer[readFrom * l->z];
+    return &l->buffer[read * l->z];
 }
 
 void *synchListNext(SynchList const *sl, void const *previous) {
     List *l = (List *)sl;
-    int read = (int)((l->buffer - (char *)previous) / l->z);
-    if (read == atomic_load(&l->w)) {
-        return 0;
-    }
-    int readFrom;
+    int read = 1 + (int)(((char *)previous - l->buffer) / l->z);
     if (read == l->n) {
-        readFrom = 0;
-    } else {
-        readFrom = read;
+        read = 0;
+    }
+    int write = atomic_load(&l->w);
+    if (write == l->n) {
+        write = 0;
     }
 
-    return &l->buffer[readFrom * l->z];
+    if (read == write) {
+        return 0;
+    }
+    if (read == l->n) {
+        read = 0;
+    }
+    return &l->buffer[read * l->z];
 }
 
 void synchOneOfInit(SynchOneOf *soo, int numberOfLists, SynchList **synchLists) {
@@ -201,9 +270,9 @@ void synchMutexInit(SynchMutex *sm) {
 
 void synchMutexLock(SynchMutex *sm) {
     Mutex *m = (Mutex *)sm;
-    bool expected = 0;
     bool locked = false;
     while (!locked) {
+        bool expected = false;
         locked = atomic_compare_exchange_strong(&m->l, &expected, true);
         if (!locked) synchWaitEvent();
     }
@@ -211,14 +280,14 @@ void synchMutexLock(SynchMutex *sm) {
 
 bool synchMutexTryLock(SynchMutex *sm) {
     Mutex *m = (Mutex *)sm;
-    bool expected = 0;
+    bool expected = false;
     bool locked = atomic_compare_exchange_strong(&m->l, &expected, true);
     return locked;
 }
 
 void synchMutexUnlock(SynchMutex *sm) {
     Mutex *m = (Mutex *)sm;
-    bool expected = 1;
+    bool expected = true;
     bool wasLocked = atomic_compare_exchange_strong(&m->l, &expected, false);
     assert(wasLocked);
     synchSendEvent();

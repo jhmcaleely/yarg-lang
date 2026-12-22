@@ -36,15 +36,15 @@ typedef struct SynchOneOf {
 } SynchOneOf;
 
 void synchSemInit(SynchSem *, int initialCount);
-void synchSemWait(SynchSem *);
+void synchSemWait(SynchSem *, SynchMutex *); // mutex is optional - it is unlocaked while waiting and locked before return
 bool synchSemTryWait(SynchSem *); // returns false if the semaphore is zero
 void synchSemSignal(SynchSem *);
 
 void synchListInit(SynchList *, int nItems, int itemSize);
 void synchListDestroy(SynchList *);
-void synchListPushBack(SynchList *, void const *item);
+void synchListPushBack(SynchList *, SynchMutex *, void const *item); // mutex is optional - it is unlocaked while waiting and locked before return
 bool synchListTryPushBack(SynchList *, void const *item); // returns false if the list is full
-void synchListPopFront(SynchList *, void *item);
+void synchListPopFront(SynchList *, SynchMutex *, void *item); // mutex is optional - it is unlocaked while waiting and locked before return
 bool synchListTryPopFront(SynchList *, void *item); // returns false if the list is empty
 // iterators -- not protected so can race if push or pop during iteration
 void *synchListFront(SynchList const *);

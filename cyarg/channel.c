@@ -16,9 +16,8 @@
 
 typedef struct ObjChannelContainer {
     Obj obj;
-    vm_mutex lock; // todo read and write lock
-    bool overflow;
-    SynchList access;
+    vm_mutex lock; // todo optimise read and write locks
+    SynchList list;
 } ObjChannelContainer;
 
 ObjChannelContainer* newChannel(ObjRoutine* routine, size_t capacity) {
@@ -27,11 +26,10 @@ ObjChannelContainer* newChannel(ObjRoutine* routine, size_t capacity) {
     ObjChannelContainer* channel = ALLOCATE_OBJ(ObjChannelContainer, OBJ_CHANNELCONTAINER);
     push(routine, IMPL_OBJ_VAL(channel));
     vm_object_owned(&channel->obj);
-    channel->overflow = false;
 
     vm_mutex_init(&channel->lock);
-
-    synchListInit(&channel->access, (int)capacity, (int)sizeof (Value));
+    synchListInit(&channel->list, (int)capacity, (int)sizeof (Value));
+    
     TR_EXIT(0);
     RS_EXIT(1);
     return channel;
@@ -41,32 +39,24 @@ void gc_freeChannelObject(ObjChannelContainer* channel) {
     vm_mutex_deinit(&channel->lock);
 }
 
-static void channelMutexEnter(ObjChannelContainer* channel) {
-    vm_mutex_enter_blocking(&channel->lock);
-}
-
-static void channelMutexLeave(ObjChannelContainer* channel) {
-    vm_mutex_exit(&channel->lock);
-}
-
 void markChannel(ObjChannelContainer* channel) {
-    channelMutexEnter((ObjChannelContainer*)channel);
-    for (void *i = synchListFront(&channel->access); i != 0; i = synchListNext(&channel->access, i)) {
+    synchMutexLock(&channel->lock);
+    for (void *i = synchListFront(&channel->list); i != 0; i = synchListNext(&channel->list, i)) {
         markValue(*(Value *)i);
     }
-    channelMutexLeave((ObjChannelContainer*)channel);
+    synchMutexUnlock(&channel->lock);
 }
 
 ObjString* channelToString(const ObjChannelContainer* channel) {
     char buffer[256];
     snprintf(buffer, sizeof(buffer), "channel{");
     size_t string_cursor = strlen(buffer);
-    for (void *i = synchListFront(&channel->access); i != 0;) {
+    for (void *i = synchListFront(&channel->list); i != 0;) {
         ObjString* valueStr = valueToString(*(Value *)i);
         snprintf(buffer + string_cursor, sizeof(buffer) - string_cursor, "%s", valueStr->chars);
         vm_object_owned(&valueStr->obj);
         string_cursor = strlen(buffer);
-        i = synchListNext(&channel->access, i);
+        i = synchListNext(&channel->list, i);
         if (i != 0) {
             snprintf(buffer + string_cursor, sizeof(buffer) - string_cursor, ", ");
         }
@@ -76,46 +66,45 @@ ObjString* channelToString(const ObjChannelContainer* channel) {
 }
 
 void sendChannel(ObjChannelContainer* channel, Value data) {
-    bool success = synchListTryPushBack(&channel->access, &data);
-    if (!success) {
-        channel->overflow = true;
-    }
+    synchMutexLock(&channel->lock);
+    synchListPushBack(&channel->list, &channel->lock, &data);
+    synchMutexUnlock(&channel->lock);
 }
 
 Value collectFromChannel(ObjChannelContainer* channel) {
-    Value result = NIL_VAL;
+    synchMutexLock(&channel->lock);
+    Value result;
+    bool success = synchListTryPopFront(&channel->list, &result);
+    synchMutexUnlock(&channel->lock);
 
-    channelMutexEnter(channel);
-    bool success = synchListTryPopFront(&channel->access, &result);
-    channelMutexLeave(channel);
-
-    return result;
+    return success ? result : NIL_VAL;
 }
 
 Value receiveChannel(ObjChannelContainer* channel) {
     Value result;
-    synchListPopFront(&channel->access, &result);
+    synchMutexLock(&channel->lock);
+    synchListPopFront(&channel->list, &channel->lock, &result);
+    synchMutexUnlock(&channel->lock);
     return result;
 }
 
 bool shareChannel(ObjChannelContainer* channel, Value data) {
-    bool success = synchListTryPushBack(&channel->access, &data);
-    if (!success) {
-        channel->overflow = true;
-    }
-    return channel->overflow;
+    synchMutexLock(&channel->lock);
+    bool success = synchListTryPushBack(&channel->list, &data);
+    synchMutexUnlock(&channel->lock);
+    return !success; // overflow
 }
 
 Value peekChannel(ObjChannelContainer* channel) {
-    Value result = NIL_VAL;
+    synchMutexLock(&channel->lock);
+    Value *v = synchListFront(&channel->list);
+    Value result = v == 0 ? NIL_VAL : *v;
+    synchMutexUnlock(&channel->lock);
 
-    channelMutexEnter((ObjChannelContainer*)channel);
-    void *v = synchListFront(&channel->access);
-    channelMutexLeave((ObjChannelContainer*)channel);
-
-    return v == 0 ? NIL_VAL : *(Value *)v;
+    return result;
 }
 
-SynchList *borrowAccessSemaphore(ObjChannelContainer* channel) {
-    return &channel->access;
+SynchList *channelBorrow(ObjChannelContainer* channel) {
+    // todo mark as borrowed so that receives return errors?
+    return &channel->list;
 }

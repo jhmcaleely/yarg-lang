@@ -109,7 +109,7 @@ ObjExprGrouping* newExprGrouping(ObjExpr* expression) {
     ObjExprGrouping* grp = ALLOCATE_OBJ(ObjExprGrouping, OBJ_EXPR_GROUPING);
     grp->expr.nextExpr = NULL;
     grp->expression = expression;
-    TR_EXIT(0);
+    TR_EXIT(1);
     return grp;
 }
 
@@ -297,7 +297,7 @@ ObjExprTypeLiteral* newExprType(ObjRoutine* routine, ExprTypeLiteral type) {
     push(routine, IMPL_OBJ_VAL(expr));
     vm_object_owned(&expr->expr.obj);
     expr->type = type;
-    TR_EXIT(1);
+    TR_EXIT(0);
     RS_EXIT(1);
     return expr;
 }
@@ -308,7 +308,7 @@ ObjExprTypeStruct* newExprTypeStruct(ObjRoutine* routine) {
     ObjExprTypeStruct* expr = ALLOCATE_OBJ(ObjExprTypeStruct, OBJ_EXPR_TYPE_STRUCT);
     push(routine, IMPL_OBJ_VAL(expr));
     vm_object_owned(&expr->expr.obj);
-    TR_EXIT(1);
+    TR_EXIT(0);
     RS_EXIT(1);
     return expr;
 }
