@@ -5,6 +5,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <assert.h>
+#ifdef CYARG_PICO_BUSY_SYNC
+#include <pico/platform.h>
+#endif
 
 #include "common.h"
 

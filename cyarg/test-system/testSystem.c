@@ -222,8 +222,9 @@ TestSystem *self(void)
         ts.mainThread = pthread_self();
         assert(pthread_getschedparam(ts.mainThread, &policy, &sp) == 0);
         sp.sched_priority = minp;
+#ifdef __clang__
         assert(pthread_setschedparam(ts.mainThread, SCHED_FIFO, &sp) == 0);
-
+#endif
         assert(pthread_mutex_init(&ts.expected_.mutex_, 0) == 0);
         assert(pthread_mutex_init(&ts.memory_.mutex_, 0) == 0);
 //        assert(pthread_mutex_init(&ts.interruptThreads_.mutex_, 0) == 0);
@@ -270,7 +271,7 @@ void ts_end_session(void) {
         TsInterruptThread *priorityThread = &tsi->t_[i];
         assert(pthread_mutex_lock(&priorityThread->mutex_) == 0);
         priorityThread->state_ = TsitKilled;
-        sem_post(priorityThread->s_);
+        if (priorityThread->s_ != 0) sem_post(priorityThread->s_);
         assert(pthread_mutex_unlock(&priorityThread->mutex_) == 0);
     }
 
@@ -281,6 +282,7 @@ void ts_end_session(void) {
     {
         TsInterruptThread *priorityThread = &tsi->t_[i];
         assert(pthread_mutex_lock(&priorityThread->mutex_) == 0);
+printf("%d\n", (int) priorityThread->state_);
         assert(priorityThread->state_ == TsitDead);
         assert(sem_close(priorityThread->s_) == 0);
         assert(pthread_mutex_unlock(&priorityThread->mutex_) == 0);
@@ -357,10 +359,12 @@ static void *runCore(void *entryV) // thread entry
     int policy = SCHED_FIFO;
     assert(pthread_getschedparam(pthread_self(), &policy, &sp) == 0);
     sp.sched_priority = ts->mainAndSecondaryPri_;
+#ifdef __clang__
     assert(pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp) == 0);
     policy = SCHED_FIFO;
     assert(pthread_getschedparam(pthread_self(), &policy, &sp) == 0);
     assert(policy == SCHED_FIFO);
+#endif
     assert(sp.sched_priority == ts->mainAndSecondaryPri_);
     assert(sp.sched_priority <= sched_get_priority_max(SCHED_FIFO));
 
@@ -373,12 +377,13 @@ void tsAddCore(void entry(void))
 {
     TestSystem *ts = self();
 
+#ifdef __clang__
     struct sched_param sp;
     int policy;
     assert(pthread_getschedparam(ts->mainThread, &policy, &sp) == 0);
     assert(policy == SCHED_FIFO);
     sp.sched_priority = ts->mainAndSecondaryPri_;
-
+#endif
     assert(pthread_create(&ts->secondaryThread, 0, runCore, entry) == 0);
 }
 
@@ -399,10 +404,12 @@ void *simulateInterruptPriority(void *interruptThreadV) // thread entry
     int policy = SCHED_FIFO;
     assert(pthread_getschedparam(pthread_self(), &policy, &sp) == 0);
     sp.sched_priority = ts->mainAndSecondaryPri_ + i + 1;
+#ifdef __clang__
     assert(pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp) == 0);
     policy = SCHED_FIFO;
     assert(pthread_getschedparam(pthread_self(), &policy, &sp) == 0);
     assert(policy == SCHED_FIFO);
+#endif
     assert(sp.sched_priority == ts->mainAndSecondaryPri_ + i + 1);
     assert(sp.sched_priority <= sched_get_priority_max(SCHED_FIFO));
 

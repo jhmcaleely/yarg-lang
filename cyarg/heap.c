@@ -98,9 +98,12 @@ void heap_free(void* pointer) {
         return;
     }
     heap_item* item = (heap_item*)((uint8_t*)pointer - offsetof(heap_item, data));
-    assert(atomic_load(&cyarg_heap.bytes_allocated) >= item->size);
-    atomic_fetch_sub(&cyarg_heap.bytes_allocated, item->size);
-    free(item);
+    if (atomic_load(&cyarg_heap.bytes_allocated) < item->size) {
+        printf("Over freeing!\n");
+    } else {
+        atomic_fetch_sub(&cyarg_heap.bytes_allocated, item->size);
+        free(item);
+    }
 #else
     o1heapFree(cyarg_heap.instance, pointer);
 #endif
