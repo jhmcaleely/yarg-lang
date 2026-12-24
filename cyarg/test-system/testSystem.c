@@ -257,32 +257,44 @@ TestSystem *self(void)
 // use on VM shutdown, to account for all memory allocated in the VM.
 void ts_end_session(void) {
     TestSystem *ts = self();
+    assert(pthread_self() == ts->mainThread);
 
     int eee;
     do
     {
         eee = sem_trywait(ts->mainSync_);
-        assert(eee == -1);
+        assert(eee == -1 || eee == 0);
     } while (eee != -1);
 
     TsInterruptThreads *tsi = &ts->interruptThreads_;
+    int numberOfRunningThreads = 0;
     for (int i = 4; i >= 0; i--)
     {
         TsInterruptThread *priorityThread = &tsi->t_[i];
         assert(pthread_mutex_lock(&priorityThread->mutex_) == 0);
-        priorityThread->state_ = TsitKilled;
-        if (priorityThread->s_ != 0) sem_post(priorityThread->s_);
+        if (priorityThread->state_ != TsitKilled && priorityThread->state_ != TsitDead) {
+            priorityThread->state_ = TsitKilled;
+            int e = sem_post(priorityThread->s_);
+            if (e == 0) {
+                numberOfRunningThreads++;
+            }
+        }
         assert(pthread_mutex_unlock(&priorityThread->mutex_) == 0);
     }
 
+    for (int i = 0; i < numberOfRunningThreads; i++) {
+        int e = sem_wait(ts->mainSync_);
+        if (e != 0) {
+            e=e;
+        }
+    }
+
     assert(pthread_mutex_destroy(&ts->logMutex_) == 0);
-    assert(sem_wait(ts->mainSync_) == 0); // todo use the correct semaphore
 
     for (int i = 0; i < 4; i++)
     {
         TsInterruptThread *priorityThread = &tsi->t_[i];
         assert(pthread_mutex_lock(&priorityThread->mutex_) == 0);
-printf("%d\n", (int) priorityThread->state_);
         assert(priorityThread->state_ == TsitDead);
         assert(sem_close(priorityThread->s_) == 0);
         assert(pthread_mutex_unlock(&priorityThread->mutex_) == 0);
@@ -438,8 +450,7 @@ void *simulateInterruptPriority(void *interruptThreadV) // thread entry
             break;
         case TsitKilled:
             priorityThread->state_ = TsitDead;
-            if (i == 0)
-                assert(sem_post(ts->mainSync_) == 0); // todo use the correct semaphore
+            assert(sem_post(ts->mainSync_) == 0);
             assert(pthread_mutex_unlock(&priorityThread->mutex_) == 0);
             return 0;
         case TsitDead:

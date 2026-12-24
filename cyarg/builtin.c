@@ -161,7 +161,7 @@ static bool compileBuiltin(ObjRoutine* routine, int argCount) {
     if (!IS_STRING(peek(routine, 0))) {
         runtimeError(routine, "Argument to compile must be string.");
         TR_EXIT(0);
-        RS_EXIT(0);
+        RS_EXIT(-_rs_entry_);
         return false;
     }
 

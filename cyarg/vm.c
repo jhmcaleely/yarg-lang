@@ -245,7 +245,6 @@ void freeVM(void) {
     freeFunction(&vm.bootFunction);
 
     vm_objects_free();
-
 }
 
 void vmRemoveUnmarkedRoots() {

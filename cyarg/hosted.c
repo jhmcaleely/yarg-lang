@@ -72,8 +72,11 @@ int compileFile(const char* path, const char* outputPath) {
     Value compilerResult;
     InterpretResult result = compileScript(pathString, &compilerResult);
 
-    Value compileErrors = structField(compilerResult, 0);
-    Value compilerResultClosure = structField(compilerResult, 1);
+    Value compileErrors, compilerResultClosure ;
+    if (!IS_NIL(compilerResult)) {
+        compileErrors = structField(compilerResult, 0);
+        compilerResultClosure = structField(compilerResult, 1);
+    }
 
     int exitCode = EX_OK;
     if (result == INTERPRET_RUNTIME_ERROR) {
