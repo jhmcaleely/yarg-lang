@@ -71,20 +71,19 @@ void markSyncGroup(ObjSyncGroup* group) {
     markValue(group->result_array_val);
 }
 
-ObjString* syncGroupToString(const ObjSyncGroup* group) {
-    char buffer[256];
-    snprintf(buffer, sizeof(buffer), "sync_group{");
-    size_t cursor = strlen(buffer);
-    ObjString* resultsStr = valueToString(group->result_array_val);
-    snprintf(buffer + cursor, sizeof(buffer) - cursor, "%s", resultsStr->chars);
-    vm_object_owned(&resultsStr->obj);
-    cursor = strlen(buffer);
-    snprintf(buffer + cursor, sizeof(buffer) - cursor, "}");
-    return copyString(buffer, (int)strlen(buffer));
+int snprintSyncGroup(char *s, int n, ObjSyncGroup const *g) {
+    int l = snprintf(s, n, "sync_group{");
+    l += snprintValue(s + l, n - l, &g->result_array_val);
+    l += snprintf(s + l, n - l, "}");
+    return l;
 }
 
+ObjString* syncGroupToString(const ObjSyncGroup* group) {
+    char buffer[256];
+    int l = snprintSyncGroup(buffer, 256, group);
+    return copyString(buffer, l);
+}
 Value receiveSyncGroup(ObjSyncGroup* group) {
-    Value result;
-    synchOneOfPop(&group->oneOf, &result);
-    return result;
+    synchOneOfPop(&group->oneOf, &group->result_array_val);
+    return group->result_array_val;
 }

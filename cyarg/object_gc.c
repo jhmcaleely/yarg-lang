@@ -57,6 +57,9 @@ void gc_unlock() {
 
 
 void vm_objects_free() {
+    printObjects();
+    gc_objects_now();
+    printObjects();
     Obj* object = vm_objects.objects;
     while (object != NULL) {
         Obj* next = object->next;
@@ -230,6 +233,7 @@ static void collectGarbage() {
     }
 
     markRoots();
+//    printf("Grey size %d\n", vm_objects.grayCount);
     traceReferences();
     vmRemoveUnmarkedRoots();
     sweep();
@@ -249,14 +253,13 @@ static void collectGarbage() {
 }
 
 void printObjects() { // todo - not much use as fprintObj() needs vm_objects.mutex
-    gc_objects_now();
     PRINTERR("=== Objects ===\n");
     Obj* object = vm_objects.objects;
     size_t count = 0;
     while (object != NULL) {
-        PRINTERR("%s %p ", object->isOwned ? "G" : "U", object);
-        fprintObj(stderr, object);
-        PRINTERR("\n");
+        char b[512];
+        snprintObj(b, 512, object);
+        PRINTERR("%s%s %p %s %zu\n", object->isOwned ? "G" : "U", object->isMarked ? "M" : "U", object, b, heap_size_allocated(object));
         object = object->next;
         count++;
     }

@@ -384,6 +384,10 @@ static ObjString* structToString(Value stVal) {
     return s;
 }
 
+int snprintValue(char *s, int n, Value const *v) {
+#warning "do""
+    return 0;
+}
 
 ObjString* valueToString(Value value) {
     TR_ENTRY;

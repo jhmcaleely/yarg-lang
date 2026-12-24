@@ -1,13 +1,14 @@
 import("timer");
 
-var chan1 = make_channel();
+var chan1 = make_channel(3);
 var p1 = uint32(0);
 fun handler1() {
     p1 = 1 + p1;
     test_write(@x40056034, uint32(1)); test_write(@x40054010, uint32(99));
     poke timer.intr, uint32(REG_ALIAS_SET_BITS), 1; // 1 << 0
     poke timer.alarm[0], uint32(99);
-    share(chan1, p1);
+    var overflow = share(chan1, p1);
+//    print overflow
 }
 var handler_routine1 = make_routine(handler1);
 var handler_address1 = pin(handler_routine1);

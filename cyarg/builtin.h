@@ -14,6 +14,7 @@ typedef struct {
 BuiltinFun getBuiltinFunction(uint8_t builtin);
 
 ObjBuiltin* newBuiltin(BuiltinFun function);
+int snprintBuiltin(char *, int, ObjBuiltin const *);
 ObjString* builtinToString(const ObjBuiltin* builtin);
 
 #define BUILTIN_VAL(object)     ((Value){.type = &yargTypes.function, .as.obj = (Obj*) object})

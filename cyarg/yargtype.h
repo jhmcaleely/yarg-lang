@@ -174,6 +174,7 @@ size_t yt_alignmentfor_type_storage(const ObjConcreteYargType* type);
 
 bool isSupportedMapKeyType(const ObjConcreteYargType* type);
 
+int snprintType(char *, int, ObjConcreteYargType const *);
 ObjString* typeToString(const ObjConcreteYargType* type);
 
 bool typesEqual(const ObjConcreteYargType* a, const ObjConcreteYargType* b);

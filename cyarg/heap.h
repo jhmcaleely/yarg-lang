@@ -22,4 +22,6 @@ size_t heap_bytes_allocated(void);
 // debug support
 bool heap_invariant(void);
 void heap_log_diagnostics(void);
+size_t heap_size_allocated(void *pointer);
+
 #endif

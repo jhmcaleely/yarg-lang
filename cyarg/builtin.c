@@ -1546,87 +1546,94 @@ BuiltinFun getBuiltinFunction(uint8_t builtin) {
     }
 }
 
-ObjString* builtinToString(const ObjBuiltin* builtin) {
+int snprintBuiltin(char *s, int n, ObjBuiltin const *builtin) {
     if (builtin->function == &stringBuiltin) {
-        return copyString("string", 6);
+        return snprintf(s, n, "string");
     }
     else if (builtin->function == &int8Builtin) {
-        return copyString("int8", 4);
+        return snprintf(s, n, "int8");
     }
     else if (builtin->function == &int16Builtin) {
-        return copyString("int16", 5);
+        return snprintf(s, n, "int16");
     }
     else if (builtin->function == &uint16Builtin) {
-        return copyString("uint16", 6);
+        return snprintf(s, n, "uint16");
     }
     else if (builtin->function == &uint8Builtin) {
-        return copyString("uint8", 5);
+        return snprintf(s, n, "uint8");
     }
     else if (builtin->function == &int32Builtin) {
-        return copyString("int32", 5);
+        return snprintf(s, n, "int32");
     }
     else if (builtin->function == &uint32Builtin) {
-        return copyString("uint32", 6);
+        return snprintf(s, n, "uint32");
     }
     else if (builtin->function == &int64Builtin) {
-        return copyString("int64", 5);
+        return snprintf(s, n, "int64");
     }
     else if (builtin->function == &uint64Builtin) {
-        return copyString("uint64", 6);
+        return snprintf(s, n, "uint64");
     }
     else if (builtin->function == &intBuiltin) {
-        return copyString("int", 3);
+        return snprintf(s, n, "int");
     }
     else if (builtin->function == &floatBuiltin) {
-        return copyString("mfloat64", 8);
+        return snprintf(s, n, "mfloat64");
     }
     else if (builtin->function == &peekBuiltin) {
-        return copyString("peek", 4);
+        return snprintf(s, n, "peek");
     }
     else if (builtin->function == &loadBuiltin) {
-        return copyString("load", 4);
+        return snprintf(s, n, "load");
     }
     else if (builtin->function == &new_Builtin) {
-        return copyString("new", 3);
+        return snprintf(s, n, "new");
     }
     else if (builtin->function == &lenBuiltin) {
-        return copyString("len", 3);
+        return snprintf(s, n, "len");
     }
     else if (builtin->function == &readYargSourceBuiltin) {
-        return copyString("read_yarg_source", 16);
+        return snprintf(s, n, "read_yarg_source");
     }
     else if (builtin->function == &readYargROMSourceBuiltin) {
-        return copyString("vm_read_xip_file", 15);
+        return snprintf(s, n, "vm_read_xip_file");
     }
     else if (builtin->function == &compileBuiltin) {
-        return copyString("compile", 7);
+        return snprintf(s, n, "compile");
     }
     else if (builtin->function == &makeRoutineBuiltin) {
-        return copyString("make_routine", 12);
+        return snprintf(s, n, "make_routine");
     }
     else if (builtin->function == &resumeBuiltin) {
-        return copyString("resume", 6);
+        return snprintf(s, n, "resume");
     }
     else if (builtin->function == &startBuiltin) {
-        return copyString("start", 5);
+        return snprintf(s, n, "start");
     }
     else if (builtin->function == &makeChannelBuiltin) {
-        return copyString("make_channel", 12);
+        return snprintf(s, n, "make_channel");
     }
     else if (builtin->function == &sendChannelBuiltin) {
-        return copyString("send", 4);
+        return snprintf(s, n, "send");
     }
     else if (builtin->function == &receiveBuiltin) {
-        return copyString("receive", 7);
+        return snprintf(s, n, "receive");
     }
     else if (builtin->function == &shareChannelBuiltin) {
-        return copyString("share", 5);
+        return snprintf(s, n, "share");
     }
     else if (builtin->function == &cpeekBuiltin) {
-        return copyString("cpeek", 5);
+        return snprintf(s, n, "cpeek");
     }
     else if (builtin->function == &makeSyncGroupBuiltin) {
-        return copyString("make_syncgroup", 14);
+        return snprintf(s, n, "make_syncgroup");
+    } else {
+        return snprintf(s, n, "<builtin fn> %p", builtin->function);
     }
-    return copyString("<builtin fn>", 12);
+}
+
+ObjString* builtinToString(const ObjBuiltin* builtin) {
+    char b[32];
+    snprintBuiltin(b, 32, builtin);
+    return copyString(b, (int)strlen(b));
 }

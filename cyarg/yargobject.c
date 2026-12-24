@@ -31,12 +31,17 @@ void freeFunction(ObjFunction* function) {
     freeChunk(&function->chunk);
 }
 
-ObjString* functionToString(const ObjFunction* function) {
+int snprintFunction(char *s, int n, ObjFunction const *function) {
     if (function->fName == NULL) {
-        return copyString("<script>", 8);
+        return snprintf(s, n, "<script>");
+    } else {
+        return snprintf(s, n, "<fn %s>", function->fName->chars);
     }
+}
+
+ObjString* functionToString(const ObjFunction* function) {
     char buffer[64];
-    snprintf(buffer, sizeof(buffer), "<fn %s>", function->fName->chars);
+    snprintFunction(buffer, 64, function);
     return copyString(buffer, (int)strlen(buffer));
 }
 
@@ -83,13 +88,16 @@ ObjMap* newMap(ObjConcreteYargTypeMap* type) {
     return map;
 }
 
+int snprintMap(char *s, int n, ObjMap const *m) {
+    int l = snprintf(s, n, "<map (%d) ", keyValueStoreCount(&m->entries));
+    l += snprintValue(s + l, n - l, &YARGTYPE_VAL(m->type));
+    return snprintf(s + l, n - l, " >");
+}
+
 ObjString* mapToString(const ObjMap* map) {
-    ObjString* typeStr = valueToString(YARGTYPE_VAL(map->type));
     char buffer[64];
-    snprintf(buffer, sizeof(buffer), "<map (%d) %s >", keyValueStoreCount(&map->entries), typeStr->chars);
-    vm_object_owned(&typeStr->obj);
-    ObjString *s = copyString(buffer, (int)strlen(buffer));
-    return s;
+    int l = snprintMap(buffer, 64, map);
+    return copyString(buffer, l);
 }
 
 bool isAddressValue(Value val) {

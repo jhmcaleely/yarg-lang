@@ -476,98 +476,90 @@ bool isSupportedMapKeyType(const ObjConcreteYargType* type) {
     }
 }
 
-static ObjString* typeLiteralToString(const ObjConcreteYargType* type) {
-    TR_ENTRY;
-    ObjString *s;
-    if (type == NULL) {
-        s = copyString("any", 3);
+static int snprintfTypeLiteral(char *s, int n, ObjConcreteYargType const *ct) {
+    int l = 0;
+    if (ct == NULL) {
+        l = snprintf(s, n, "any");
     }
+    else switch (ct->yt) {
+    case TypeBool: l = snprintf(s, n, "bool"); break;
+    case TypeDouble: l = snprintf(s, n, "mfloat64"); break;
+    case TypeInt: l = snprintf(s, n, "int"); break;
+    case TypeInt8: l = snprintf(s, n, "int8"); break;
+    case TypeUint8: l = snprintf(s, n, "uint8"); break;
+    case TypeInt16: l = snprintf(s, n, "int16"); break;
+    case TypeUint16: l = snprintf(s, n, "uint16"); break;
+    case TypeInt32: l = snprintf(s, n, "int32"); break;
+    case TypeUint32: l = snprintf(s, n, "uint32"); break;
+    case TypeInt64: l = snprintf(s, n, "int64"); break;
+    case TypeUint64: l = snprintf(s, n, "uint64"); break;
+    case TypeAddress: l = snprintf(s, n, "address"); break;
+    case TypeString: l = snprintf(s, n, "string"); break;
+    case TypeClass: l = snprintf(s, n, "Class"); break;
+    case TypeInstance: l = snprintf(s, n, "Instance"); break;
+    case TypeFunction: l = snprintf(s, n, "Function"); break;
+    case TypeRoutine: l = snprintf(s, n, "Routine"); break;
+    case TypeChannel: l = snprintf(s, n, "Channel"); break;
+    case TypeSyncGroup: l = snprintf(s, n, "SyncGroup"); break;
+    case TypeYargType: l = snprintf(s, n, "Type"); break;
+    case TypeArray: {
+        const ObjConcreteYargTypeArray* array = (const ObjConcreteYargTypeArray*) ct;
+        l = snprintfTypeLiteral(s, n, array->element_type);
+        char buffer[128];
+        if (array->cardinality > 0) {
+            l += snprintf(s + l, n - l, "[%zu]", array->cardinality);
+        } else {
+            l += snprintf(s + l, n - l, "[]");
+        }
+    }
+        break;
+    case TypeStruct: {
+        const ObjConcreteYargTypeStruct* st = (const ObjConcreteYargTypeStruct*) ct;
+        l = snprintf(s, n, "struct{|%zu:%zu| ", st->field_count, st->storage_size);
+        for (size_t i = 0; i < st->field_count; i++) {
+            l += snprintfTypeLiteral(s + l, n - l, st->field_types[i]);
+            l += snprintf(s + l, n - l, "; ");
+        }
+        l += snprintf(s + l, n - l, "}");
+    }
+        break;
+    case TypePointer: {
+        const ObjConcreteYargTypePointer* st = (const ObjConcreteYargTypePointer*) ct;
+        l = snprintf(s, n, "*");
+        l += snprintfTypeLiteral(s + l, n - l, st->target_type);
+    }
+        break;
+    case TypeMap: {
+        const ObjConcreteYargTypeMap* mt = (const ObjConcreteYargTypeMap*) ct;
+        l = snprintfTypeLiteral(s, n, mt->value_type);
+        l += snprintf(s + l, n - l, "[");
+        l += snprintfTypeLiteral(s + l, n - l, mt->key_type);
+        l += snprintf(s + l, n - l, "]");
+    }
+        break;
+    default:
+        l = snprintf(s, n, "Unknown"); break;
+        break;
+    }
+    return l;
+}
 
-    else switch (type->yt) {
-        case TypeBool: s = copyString("bool", 4); break;
-        case TypeDouble: s = copyString("mfloat64", 8); break;
-        case TypeInt: s = copyString("int", 3); break;
-        case TypeInt8: s = copyString("int8", 4); break;
-        case TypeUint8: s = copyString("uint8", 5); break;
-        case TypeInt16: s = copyString("int16", 5); break;
-        case TypeUint16: s = copyString("uint16", 6); break;
-        case TypeInt32: s = copyString("int32", 5); break;
-        case TypeUint32: s = copyString("uint32", 6); break;
-        case TypeInt64: s = copyString("int64", 5); break;
-        case TypeUint64: s = copyString("uint64", 6); break;
-        case TypeAddress: s = copyString("address", 7); break;
-        case TypeString: s = copyString("string", 6); break;
-        case TypeClass: s = copyString("Class", 5); break;
-        case TypeInstance: s = copyString("Instance", 8); break;
-        case TypeFunction: s = copyString("Function", 8); break;
-        case TypeRoutine: s = copyString("Routine", 7); break;
-        case TypeChannel: s = copyString("Channel", 7); break;
-        case TypeSyncGroup: s = copyString("SyncGroup", 9); break;
-        case TypeYargType: s = copyString("Type", 4); break;
-        case TypeArray: {
-            const ObjConcreteYargTypeArray* array = (const ObjConcreteYargTypeArray*) type;
-            ObjString* typeStr = typeLiteralToString(array->element_type);
-            char buffer[128];
-            if (array->cardinality > 0) {
-                snprintf(buffer, sizeof(buffer), "%s[%zu]", typeStr->chars, array->cardinality);
-            } else {
-                snprintf(buffer, sizeof(buffer), "%s[]", typeStr->chars);
-            }
-            vm_object_owned(&typeStr->obj);
-            s = copyString(buffer, (int)strlen(buffer));
-        }
-            break;
-        case TypeStruct: {
-            const ObjConcreteYargTypeStruct* st = (const ObjConcreteYargTypeStruct*) type;
-            char buffer[1024];
-            snprintf(buffer, sizeof(buffer), "struct{|%zu:%zu| ", st->field_count, st->storage_size);
-            size_t cursor = strlen(buffer);
-            for (size_t i = 0; i < st->field_count; i++) {
-                ObjString* fieldTypeStr = typeLiteralToString(st->field_types[i]);
-                snprintf(buffer + cursor, sizeof(buffer) - cursor, "%s; ", fieldTypeStr->chars);
-                cursor = strlen(buffer);
-                vm_object_owned(&fieldTypeStr->obj);
-            }
-            snprintf(buffer + cursor, sizeof(buffer) - cursor, "}");
-            s = copyString(buffer, (int)strlen(buffer));
-        }
-            break;
-        case TypePointer: {
-            const ObjConcreteYargTypePointer* st = (const ObjConcreteYargTypePointer*) type;
-            ObjString* typeStr = typeLiteralToString(st->target_type);
-            char buffer[128];
-            snprintf(buffer, sizeof(buffer), "*%s", typeStr->chars);
-            vm_object_owned(&typeStr->obj);
-            s = copyString(buffer, (int)strlen(buffer));
-        }
-            break;
-        case TypeMap: {
-            const ObjConcreteYargTypeMap* mt = (const ObjConcreteYargTypeMap*) type;
-            ObjString* typeStr = typeLiteralToString(mt->value_type);
-            ObjString* keyTypeStr = typeLiteralToString(mt->key_type);
-            char buffer[128];
-            snprintf(buffer, sizeof(buffer), "%s[%s]", typeStr->chars, keyTypeStr->chars);
-            vm_object_owned(&typeStr->obj);
-            vm_object_owned(&keyTypeStr->obj);
-            s = copyString(buffer, (int)strlen(buffer));
-        }
-            break;
-        default:
-            s = copyString("Unknown", 7);
-            break;
-    }
-    TR_EXITR(0, 1);
-    return s;
+
+static ObjString* typeLiteralToString(const ObjConcreteYargType* type) {
+    char buffer[1024];
+    int l = snprintfTypeLiteral(buffer, 1024, type);
+    return copyString(buffer, l);
+}
+
+int snprintType(char *s, int n, ObjConcreteYargType const *t) {
+    int l =  snprintf(s, n, "Type:");
+    return l + snprintfTypeLiteral(s + l, n - l, t);
 }
 
 ObjString* typeToString(const ObjConcreteYargType* type) {
-    TR_ENTRY;
-    ObjString* literalStr = typeLiteralToString(type);
-    ObjString* prefix = copyString("Type:", 5);
-    ObjString* result = concatenateStrings(prefix, literalStr);
-    vm_object_owned(&literalStr->obj);
-    vm_object_owned(&prefix->obj);
-    TR_EXITR(0, 1);
+    char b[128];
+    int l = snprintType(b, 128, type);
+    ObjString* result = copyString(b, l);
     return result;
 }
 

@@ -10,6 +10,7 @@ typedef struct SynchList SynchList;
 
 ObjChannelContainer* newChannel(ObjRoutine* routine, size_t capacity);
 
+int snprintChannel(char *, int, ObjChannelContainer const *);
 ObjString* channelToString(const ObjChannelContainer* channel);
 
 void sendChannel(ObjChannelContainer* channel, Value data);

@@ -19,6 +19,8 @@
 #define CYARG_MUTEX_SIZE 1
 #define CYARG_ONE_OFSIZE 1
 
+typedef struct Value Value;
+
 typedef struct SynchSem {
     uint64_t i[CYARG_SEM_SIZE];
 } SynchSem;
@@ -52,7 +54,7 @@ void *synchListNext(SynchList const *, void const *previous);
 
 void synchOneOfInit(SynchOneOf *, int numberOfLists, SynchList **);
 void synchOneOfDestroy(SynchOneOf *);
-void synchOneOfPop(SynchOneOf *, void *item);
+void synchOneOfPop(SynchOneOf *, Value *resultArray); // I wanted to keep this generic but using the group’s value array make this simpler
 
 void synchMutexInit(SynchMutex *);
 void synchMutexLock(SynchMutex *);

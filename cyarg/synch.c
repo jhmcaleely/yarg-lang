@@ -1,6 +1,8 @@
 
 #include "synch.h"
 #include "memory.h"
+#include "value.h"
+#include "packed_containers.h"
 
 #ifdef CYARG_PICO_WFE_SEV_SYNC
 #include <pico/sync.h>
@@ -15,6 +17,27 @@
 
 /*
    R
+ |---|
+ |   | Empty
+ |___|
+   W
+       R
+ |---|
+ |   | Empty
+ |___|
+       W
+   R
+ |---|
+ |   | One item/Full
+ |___|
+       W
+       R
+ |---|
+ |   | One item/Full
+ |___|
+   W
+*//*=============*//*
+ R
  |---|---|
  |   |   | Empty
  |___|___|
@@ -150,6 +173,7 @@ void synchListPushBack(SynchList *sl, SynchMutex *mutex, void const *item) {
         synchWaitEvent();
         if (mutex != 0) {
             synchMutexLock(mutex);
+
         }
     }
 }
@@ -160,11 +184,9 @@ bool synchListTryPushBack(SynchList *sl, void const *item) {
     int read = atomic_load(&l->r);
     bool full = write == l->n && read == 0 || read == write + 1;
     if (!full) {
-        if (write == l->n) {
-            write = 0;
-        }
+        int next = write == l->n ? 0 : 1 + write;
         memcpy(&l->buffer[write * l->z], item, l->z);
-        atomic_store(&l->w, write + 1);
+        atomic_store(&l->w, next);
         synchSendEvent();
         return true;
     }
@@ -190,14 +212,15 @@ bool synchListTryPopFront(SynchList *sl, void *item) {
     if (read == atomic_load(&l->w)) {
         return false;
     }
-    int readFrom;
+    int next;
     if (read == l->n) {
-        readFrom = 0;
+        read = 0;
+        next = 1;
     } else {
-        readFrom = read;
+        next = read + 1;
     }
-    memcpy(item, &l->buffer[readFrom * l->z], l->z);
-    atomic_store(&l->r, readFrom + 1);
+    memcpy(item, &l->buffer[read * l->z], l->z);
+    atomic_store(&l->r, next);
     synchSendEvent();
 
     return true;
@@ -251,15 +274,24 @@ void synchOneOfDestroy(SynchOneOf *soo) {
     vm_free(oo->lists);
 }
 
-void synchOneOfPop(SynchOneOf *soo, void *item) {
+void synchOneOfPop(SynchOneOf *soo, Value *resultArray) {
     OneOf *oo = (OneOf *)soo;
-    bool found = false;
-    while (!found) {
+    int found = 0;
+    while (found == 0) {
         for (int i = 0; i < oo->n; i++) {
-            bool success = synchListTryPopFront(oo->lists[i], item);
-            if (success) return;
+            Value item;
+            bool success = synchListTryPopFront(oo->lists[i], &item);
+            if (success) {
+                found++;
+                setArrayElement(*resultArray, i, item);
+            } else {
+                setArrayElement(*resultArray, i, NIL_VAL); // todo optimise - only add NIL_VALs after while loop terminates
+            }
+
         }
-        synchWaitEvent();
+        if (found == 0) {
+            synchWaitEvent();
+        }
     }
 }
 

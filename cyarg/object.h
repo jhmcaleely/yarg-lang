@@ -132,6 +132,7 @@ typedef struct Obj {
 Obj *vm_object_alloc(size_t size, ObjType type);                // create a local object, it won’t be GCd until vm_object_own() is called
 void vm_value_owned(Value const *);                             // check if the value holds an object then tell the GCr that it and its type are now owned and are eligible for GC
 
+int snprintObj(char *, int, Obj const *);
 ObjString* objectToString(const Obj* value);
 
 #endif

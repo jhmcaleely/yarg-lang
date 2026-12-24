@@ -117,6 +117,7 @@ size_t as_positive_integer(Value a);
 
 bool valuesEqual(Value a, Value b);
 
+int snprintValue(char *, int, Value const *);
 ObjString* valueToString(Value value);
 
 // Dynamic array of Values. Takes ownership of the passed value before growing the array.

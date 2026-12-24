@@ -52,4 +52,6 @@ void markValueCell(ValueCell* value);
 typedef struct ObjFunction ObjFunction;
 void markFunction(ObjFunction* function);
 
+void printObjects(void);
+
 #endif // cyarg_object_gc_impl_h

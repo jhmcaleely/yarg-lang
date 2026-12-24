@@ -10,6 +10,7 @@ typedef struct ObjSyncGroup ObjSyncGroup;
 
 ObjSyncGroup* newSyncGroup(ObjRoutine* routine, Value itemArray);
 
+int snprintSyncGroup(char *, int, ObjSyncGroup const *);
 ObjString* syncGroupToString(const ObjSyncGroup* group);
 
 Value receiveSyncGroup(ObjSyncGroup* group);

@@ -77,6 +77,7 @@ typedef struct {
 
 ObjFunction* newFunction(void);
 void initFunction(ObjFunction* function);
+int snprintFunction(char *, int, ObjFunction const *);
 ObjString* functionToString(const ObjFunction* function);
 void freeFunction(ObjFunction* function);
 
@@ -84,6 +85,7 @@ ObjClass* newClass(ObjString* name);
 ObjInstance* newInstance(ObjClass* klass);
 
 ObjMap* newMap(ObjConcreteYargTypeMap* type);
+int snprintMap(char *, int, ObjMap const *);
 ObjString* mapToString(const ObjMap* map);
 
 ObjString* takeString(char* chars, int length);

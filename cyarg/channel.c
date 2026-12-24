@@ -47,6 +47,20 @@ void markChannel(ObjChannelContainer* channel) {
     synchMutexUnlock(&channel->lock);
 }
 
+int snprintChannel(char *s, int n, ObjChannelContainer const *cc) {
+    int l = snprintf(s, n, "channel{");
+    for (void *i = synchListFront(&cc->list); i != 0;) {
+        l += snprintValue(s + l, n - l, (Value *)i);
+        i = synchListNext(&cc->list, i);
+        if (i != 0) {
+            l += snprintf(s + l, n - l, ", ");
+        }
+    }
+    l += snprintf(s + l, n - l, ", ");
+    snprintf(s + l, n - l, "}");
+    return l;
+}
+
 ObjString* channelToString(const ObjChannelContainer* channel) {
     char buffer[256];
     snprintf(buffer, sizeof(buffer), "channel{");

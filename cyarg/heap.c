@@ -99,7 +99,7 @@ void heap_free(void* pointer) {
     }
     heap_item* item = (heap_item*)((uint8_t*)pointer - offsetof(heap_item, data));
     if (atomic_load(&cyarg_heap.bytes_allocated) < item->size) {
-        printf("Over freeing!\n");
+        printf("Over freeing! %zu - %zu = -%zu\n", cyarg_heap.bytes_allocated, item->size, item->size - cyarg_heap.bytes_allocated);
     } else {
         atomic_fetch_sub(&cyarg_heap.bytes_allocated, item->size);
         free(item);
@@ -133,4 +133,14 @@ bool heap_invariant() {
 #else
     return o1heapDoInvariantsHold(cyarg_heap.instance);
 #endif
+}
+
+size_t heap_size_allocated(void *pointer) {
+#if defined CYARG_CSTDLIB_HEAP
+    if (pointer != 0) {
+        heap_item *item = (heap_item *)((uint8_t *)pointer - offsetof(heap_item, data));
+        return item->size;
+    }
+#endif // defined CYARG_CSTDLIB_HEAP
+    return 0;
 }
